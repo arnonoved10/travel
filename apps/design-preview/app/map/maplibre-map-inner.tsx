@@ -41,6 +41,11 @@ export interface MapPoint3D {
    * ל"מיקום שנבחר" בלחיצה חופשית על המפה, כדי לא לגרור פתאום את המצלמה
    * או לחבר קו-מסלול אליו. */
   excludeFromRoute?: boolean;
+  /** תווית תמיד פתוחה (לא רק בלחיצה) — לנקודות-התחלה/סיום בלבד, כדי
+   * שהכיתוב "התחלה"/"סיום" יהיה ברור תמיד. כל שאר הסמנים מוצגים כברירת-
+   * מחדל כעיגול קומפקטי (מספר-סדר בלבד) ונפתחים לתווית מלאה רק בלחיצה —
+   * זה מונע חפיפת-תוויות כשכמה תחנות קרובות זו לזו. */
+  alwaysExpanded?: boolean;
 }
 
 function escapeHtml(s: string): string {
@@ -91,14 +96,24 @@ export function DesignPreviewMapLibre({
       pitch,
       attributionControl: false,
     });
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-left");
-    map.addControl(new maplibregl.AttributionControl({ compact: true }));
+    // רק זום (+/-), בלי מצפן/איפוס-הטיה — נמנע מכפילות מבלבלת מול כפתורי-
+    // הפעולה הצפים בצד (מיקום/סינון/שכבות), לפי דרישה מפורשת.
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false, showZoom: true }), "bottom-left");
+    // לא AttributionControl המובנה: ב-viewport צר (נייד) הוא נפתח אוטומטית
+    // למלבן-טקסט לבן שמכסה חלק ניכר מהמפה. קרדיט-קבוע ומצומצם משלנו
+    // בתחתית המפה במקום זה — עדיין גלוי וחוקי (OpenFreeMap+OpenStreetMap),
+    // רק לא תופס שטח. ר' ה-div הקטן שמתווסף בהמשך הקובץ.
     map.on("click", (e) => onMapClickRef.current?.(e.lngLat.lat, e.lngLat.lng));
     mapRef.current = map;
     map.on("load", () => {
-      map.addSource("dp-route", { type: "geojson", data: { type: "Feature", geometry: { type: "LineString", coordinates: [] }, properties: {} } });
-      map.addLayer({ id: "dp-route-glow", type: "line", source: "dp-route", paint: { "line-color": routeColor, "line-width": 9, "line-opacity": 0.16 }, layout: { "line-cap": "round", "line-join": "round" } });
-      map.addLayer({ id: "dp-route-core", type: "line", source: "dp-route", paint: { "line-color": routeColor, "line-width": 3, "line-opacity": 0.9, "line-dasharray": [1, 1.6] }, layout: { "line-cap": "round", "line-join": "round" } });
+      map.addSource("dp-route", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      // צבע נגזר-נתונים לכל קטע (לא צבע-קבוע אחד לכל הקו) — כל קטע צבוע
+      // בצבע הנקודה שממנה הוא יוצא, כדי לבטא חלוקה-לפי-יום/סדר גם על קו-
+      // המסלול עצמו, לא רק על הסמנים.
+      // קו מלא (לא מקווקו) ועבה-דיו לקריאות ברורה על מסך-נייד קטן — לפי
+      // דרישה מפורשת ("עובי שקל לראות בטלפון").
+      map.addLayer({ id: "dp-route-glow", type: "line", source: "dp-route", paint: { "line-color": ["get", "segColor"], "line-width": 11, "line-opacity": 0.22 }, layout: { "line-cap": "round", "line-join": "round" } });
+      map.addLayer({ id: "dp-route-core", type: "line", source: "dp-route", paint: { "line-color": ["get", "segColor"], "line-width": 4.5, "line-opacity": 0.95 }, layout: { "line-cap": "round", "line-join": "round" } });
       loadedRef.current = true;
       syncRoute();
       syncMarkers();
@@ -118,11 +133,21 @@ export function DesignPreviewMapLibre({
     const src = map.getSource("dp-route") as maplibregl.GeoJSONSource | undefined;
     if (!src) return;
     const routePoints = points.filter((p) => !p.excludeFromRoute);
-    src.setData({ type: "Feature", geometry: { type: "LineString", coordinates: routePoints.map((p) => [p.lon, p.lat]) }, properties: {} });
-    if (map.getLayer("dp-route-glow")) {
-      map.setPaintProperty("dp-route-glow", "line-color", routeColor);
-      map.setPaintProperty("dp-route-core", "line-color", routeColor);
+    const features: { type: "Feature"; geometry: { type: "LineString"; coordinates: [number, number][] }; properties: { segColor: string } }[] = [];
+    for (let i = 1; i < routePoints.length; i++) {
+      const a = routePoints[i - 1]!;
+      const b = routePoints[i]!;
+      features.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: [[a.lon, a.lat], [b.lon, b.lat]] },
+        properties: { segColor: a.color || routeColor },
+      });
     }
+    // ה-cast הכרחי כי @types/geojson לא זמין כ-namespace גלובלי בהגדרות-
+    // הטיפוסים של האפליקציה הזו (setData מצפה ל-GeoJSON.GeoJSON), אבל הצורה
+    // בפועל היא FeatureCollection תקין לגמרי — MapLibre עצמו לא בודק את זה
+    // בזמן-ריצה, רק ה-TS type הגלובלי חסר.
+    src.setData({ type: "FeatureCollection", features } as Parameters<typeof src.setData>[0]);
   }
 
   function syncMarkers() {
@@ -133,13 +158,30 @@ export function DesignPreviewMapLibre({
       const el = document.createElement("div");
       el.style.cssText = "display:flex;flex-direction:column;align-items:center;cursor:pointer;transform-origin:bottom center;";
       const dashed = p.excludeFromRoute ? "border-style:dashed;" : "";
-      el.innerHTML = `
-        <div style="display:flex;align-items:center;gap:6px;padding:${p.isSelected ? "8px 13px" : "6px 11px"};border-radius:999px;background:${p.isSelected ? p.color : "#0e1930"};border:2px solid ${p.isSelected ? "#fff" : p.color};${dashed}box-shadow:0 4px 12px rgba(0,0,0,0.45);white-space:nowrap;">
-          ${p.order != null ? `<span style="width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,0.28);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff;flex-shrink:0;">${p.order}</span>` : ""}
-          <span style="font-size:13px;font-weight:800;color:#fff;">${escapeHtml(p.label)}</span>
-          ${p.sublabel ? `<span style="font-size:10.5px;font-weight:700;color:${p.isSelected ? "rgba(255,255,255,0.85)" : p.color};">· ${escapeHtml(p.sublabel)}</span>` : ""}
-        </div>
-      `;
+      // תווית-קומפקטית-כברירת-מחדל חלה רק על נקודות-המסלול עצמן (תחנות/
+      // פעילויות, שיכולות להיות רבות וקרובות זו-לזו) — סימונים-מותאמים-
+      // אישית/המלצות/מקומות-שירות (excludeFromRoute) ממשיכים תמיד להציג
+      // תווית מלאה, כמו קודם (יכולת קיימת, אסור למחוק).
+      const expanded = p.isSelected || p.alwaysExpanded || p.excludeFromRoute;
+      if (expanded) {
+        // תווית מלאה — רק כשנבחר בלחיצה, או לנקודות התחלה/סיום (alwaysExpanded).
+        el.innerHTML = `
+          <div style="display:flex;align-items:center;gap:6px;padding:${p.isSelected ? "8px 13px" : "6px 11px"};border-radius:999px;background:${p.isSelected ? p.color : "#0e1930"};border:2px solid ${p.isSelected ? "#fff" : p.color};${dashed}box-shadow:0 4px 12px rgba(0,0,0,0.45);white-space:nowrap;max-width:180px;overflow:hidden;">
+            ${p.order != null ? `<span style="width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,0.28);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff;flex-shrink:0;">${p.order}</span>` : ""}
+            <span style="font-size:13px;font-weight:800;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.label)}</span>
+            ${p.sublabel ? `<span style="font-size:10.5px;font-weight:700;color:${p.isSelected ? "rgba(255,255,255,0.85)" : p.color};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">· ${escapeHtml(p.sublabel)}</span>` : ""}
+          </div>
+        `;
+      } else {
+        // ברירת-מחדל: עיגול קומפקטי בלבד (מספר-סדר אם קיים) — בלי טקסט,
+        // כדי שסמנים קרובים לא יחפפו זה על זה. לחיצה פותחת את הפירוט המלא
+        // (isSelected הופך ל-true דרך onSelect).
+        el.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:${p.color};border:2px solid #fff;${dashed}box-shadow:0 3px 8px rgba(0,0,0,0.4);">
+            ${p.order != null ? `<span style="font-size:10.5px;font-weight:800;color:#fff;">${p.order}</span>` : ""}
+          </div>
+        `;
+      }
       el.addEventListener("click", (e) => {
         e.stopPropagation();
         onSelectRef.current?.(p.id);
@@ -157,10 +199,16 @@ export function DesignPreviewMapLibre({
       return;
     }
     const bounds = fitSet.reduce((b, p) => b.extend([p.lon, p.lat] as [number, number]), new maplibregl.LngLatBounds([fitSet[0]!.lon, fitSet[0]!.lat], [fitSet[0]!.lon, fitSet[0]!.lat]));
-    map.fitBounds(bounds, { padding: 70, duration: instant ? 0 : 800, maxZoom: 14 });
+    // padding יחסי לגובה-המפה בפועל (לא מספר-קבוע) — באג אמיתי שנמצא: 70px
+    // קבוע מול מפה בגובה ~175px אכל כ-80% מהגובה כ"ריפוד" משני הצדדים,
+    // מה שהכריח זום-החוצה קיצוני (עד רמת-מדינה) גם למסלול מצומצם מאוד.
+    const containerH = map.getContainer().clientHeight || 175;
+    const containerW = map.getContainer().clientWidth || 310;
+    const padding = Math.max(40, Math.min(56, Math.round(Math.min(containerH, containerW) * 0.2)));
+    map.fitBounds(bounds, { padding, duration: instant ? 0 : 800, maxZoom: 15 });
   }
 
-  const pointsKey = points.map((p) => `${p.id}:${p.lat}:${p.lon}:${p.isSelected}:${p.order}:${p.excludeFromRoute}`).join("|");
+  const pointsKey = points.map((p) => `${p.id}:${p.lat}:${p.lon}:${p.isSelected}:${p.order}:${p.excludeFromRoute}:${p.alwaysExpanded}:${p.color}`).join("|");
   useEffect(() => {
     syncRoute();
     syncMarkers();
@@ -176,5 +224,29 @@ export function DesignPreviewMapLibre({
     mapRef.current?.easeTo({ pitch, duration: 500 });
   }, [pitch]);
 
-  return <div ref={containerRef} style={{ width: "100%", height: "100%" }} />;
+  return (
+    <div style={{ position: "relative", width: "100%", height: "100%" }}>
+      <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
+      {/* קרדיט חוקי, קבוע וקצר — לא נפתח/נסגר, לא מכסה את המפה. תוכן
+          הקרדיט זהה למקור-הנתונים האמיתי (OpenFreeMap + OpenStreetMap). */}
+      <div
+        style={{
+          position: "absolute",
+          bottom: "2px",
+          insetInlineEnd: "4px",
+          fontSize: "8px",
+          lineHeight: 1.2,
+          color: "rgba(20,20,20,0.65)",
+          background: "rgba(255,255,255,0.55)",
+          padding: "1px 4px",
+          borderRadius: "4px",
+          pointerEvents: "none",
+          zIndex: 2,
+          whiteSpace: "nowrap",
+        }}
+      >
+        © OpenFreeMap, OpenStreetMap
+      </div>
+    </div>
+  );
 }
