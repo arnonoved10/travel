@@ -1887,7 +1887,9 @@ export function MobileHomeMock() {
           display: "flex",
           flexDirection: "column",
           gap: "9px",
-          padding: `8px 16px ${NAV_HEIGHT + 8}px`,
+          // תחתית: גובה התפריט + הכפתור הצף (84px מעל התפריט) + אזור-בטוח — כדי שהכרטיס האחרון לא ייחתך.
+          padding: `8px 16px calc(${NAV_HEIGHT + 100}px + env(safe-area-inset-bottom))`,
+          flexShrink: 0,
           maxWidth: "480px",
           width: "100%",
           marginInline: "auto",
@@ -2661,7 +2663,7 @@ export function MobileHomeMock() {
                     </button>
                     <CurrencyPickerButton selectedCode={customTo.toUpperCase()} onSelect={(code) => setCustomTo(code.toLowerCase() as CurrencyCode)} options={ALL_CURRENCIES.map((c) => c.toUpperCase())} />
                   </div>
-                  <div style={{ fontSize: "11px", fontWeight: 800, color: COLOR.turquoise, fontVariantNumeric: "tabular-nums", wordBreak: "break-word", marginTop: "5px" }}>
+                  <div dir="ltr" style={{ fontSize: "11px", fontWeight: 800, color: COLOR.turquoise, fontVariantNumeric: "tabular-nums", wordBreak: "break-word", marginTop: "5px", textAlign: "right" }}>
                     {(Number(customAmount) || 0).toLocaleString()} {customFrom.toUpperCase()} = {convert(Number(customAmount) || 0, customFrom, customTo).toLocaleString(undefined, { maximumFractionDigits: 2 })} {customTo.toUpperCase()}
                   </div>
                 </div>

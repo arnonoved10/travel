@@ -89,7 +89,13 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
       return response.json() as Promise<OpenMeteoResponse>;
     })();
 
-    this.cache.set(key, { promise, cachedAt: Date.now() });
+    const entry = { promise, cachedAt: Date.now() };
+    this.cache.set(key, entry);
+    // כל כשל (גם שגיאת-רשת/JSON, לא רק !ok) — לא נשאר בקאש: אחרת הבטחה
+    // דחויה הייתה מוגשת לכל הקריאות לאותו מיקום עד תום ה-TTL.
+    promise.catch(() => {
+      if (this.cache.get(key) === entry) this.cache.delete(key);
+    });
     return promise;
   }
 
@@ -128,7 +134,12 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
     const data = await this.fetchOpenMeteo(query);
     if (!data.hourly) return [];
 
-    return data.hourly.time.slice(0, options.hours).map((time, index) => {
+    // מתחילים מהשעה הנוכחית ביעד (לא מחצות): הזמנים של Open-Meteo הם מחרוזות
+    // זמן-מקומי באותו פורמט, כך שהשוואת-מחרוזות תקינה.
+    const nowHour = data.current?.time ? data.current.time.slice(0, 13) : null;
+    const startIdx = nowHour ? Math.max(0, data.hourly.time.findIndex((t) => t.slice(0, 13) >= nowHour)) : 0;
+    return data.hourly.time.slice(startIdx, startIdx + options.hours).map((time, i) => {
+      const index = startIdx + i;
       const { condition, icon } = wmoCodeToCondition(data.hourly!.weather_code[index]!);
       return {
         latRounded: query.lat,

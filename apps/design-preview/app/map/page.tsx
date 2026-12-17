@@ -29,7 +29,7 @@ import {
 import { activeTrip, currentScopeTripId } from "../trips-data";
 import { geocodeQueryAction, reverseGeocodePlaceAction, nearbyPlacesAction, type NearbyPlace } from "../actions";
 import { nextId, nowTime, today, categoryColor } from "../wallet-data";
-import { fetchWeather } from "../weather-client";
+import { fetchWeather, destinationTime } from "../weather-client";
 import { MapStopEditSheet as StopEditSheet } from "./stop-edit-sheet";
 import { TripSwitcherPill } from "../trip-switcher";
 import type { MapPoint3D } from "./maplibre-map-inner";
@@ -1121,7 +1121,7 @@ export default function MapPreviewScreen() {
             <>
               <span style={{ fontWeight: 800, color: "#fff" }}>{Math.round(weather.data.temperatureC ?? 0)}°</span>
               <span style={{ color: COLOR.textSecondary }}>{weather.data.condition}</span>
-              {weather.data.sunset ? <span style={{ color: COLOR.textMuted }}>· שקיעה {new Date(weather.data.sunset).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}</span> : null}
+              {weather.data.sunset ? <span style={{ color: COLOR.textMuted }}>· שקיעה {destinationTime(weather.data.sunset)}</span> : null}
               <span style={{ color: COLOR.textMuted, marginInlineStart: "auto" }}>Open-Meteo</span>
             </>
           ) : (

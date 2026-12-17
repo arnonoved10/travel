@@ -7,7 +7,9 @@ import { LegacyBottomNav } from "../../../route/legacy-shared";
 import { activitiesForDate, loadActivities, cityForDate, loadStops, type TripActivity } from "../../../trip-content";
 import { findAnyTrip, type DemoTrip } from "../../../trips-data";
 import type { DemoWeatherResult } from "../../../actions";
-import { fetchWeather } from "../../../weather-client";
+import { fetchWeather, destinationHour, destinationTime } from "../../../weather-client";
+import { resolvePlaceCoords } from "../../../place-weather";
+import { tripPlaceFor } from "../../../trip-place";
 import { today, LOCAL_DATA_CHANGED_EVENT } from "../../../wallet-data";
 
 const CATEGORY_LABEL: Record<TripActivity["category"], string> = { אתר: "אתר היסטורי", אוכל: "קולינרי", קניות: "שופינג", טיול: "סיור עירוני", עוד: "פעילות" };
@@ -240,7 +242,7 @@ function WeatherCard({ weather, cityLabel }: { weather: { status: "loading" | "s
           </div>
           {d.sunrise || d.sunset ? (
             <div style={{ fontSize: "11.5px", color: COLOR.textSecondary, marginBottom: "10px" }}>
-              זריחה {d.sunrise ? new Date(d.sunrise).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }) : "—"} · שקיעה {d.sunset ? new Date(d.sunset).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }) : "—"}
+              זריחה {d.sunrise ? destinationTime(d.sunrise) : "—"} · שקיעה {d.sunset ? destinationTime(d.sunset) : "—"}
             </div>
           ) : null}
           {d.hourly.length > 0 ? (
@@ -248,7 +250,7 @@ function WeatherCard({ weather, cityLabel }: { weather: { status: "loading" | "s
               {d.hourly.map((h, i) => {
                 return (
                   <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "3px", minWidth: "48px", flexShrink: 0 }}>
-                    <div style={{ fontSize: "10px", color: COLOR.textSecondary }}>{new Date(h.time).toLocaleTimeString("he-IL", { hour: "2-digit" })}</div>
+                    <div style={{ fontSize: "10px", color: COLOR.textSecondary }}>{destinationHour(h.time)}</div>
                     <WeatherIcon condition={h.condition} isNight={isNight} size={20} />
                     <div style={{ fontSize: "11px", fontWeight: 700, color: COLOR.textPrimary }}>{Math.round(h.temperatureC ?? 0)}°</div>
                   </div>
@@ -344,11 +346,22 @@ function DailyPlanContent() {
   // אין קואורדינטות (לא אותרו/נכשל האיתור), נופל חזרה לברירת-המחדל של
   // הפעולה כדי עדיין להציג משהו, אבל זה לא המיקום האמיתי.
   useEffect(() => {
-    const stop = loadStops(params.id).find((s) => date >= s.startDate && date <= s.endDate);
-    const coords = stop?.lat != null && stop?.lon != null ? { lat: stop.lat, lng: stop.lon } : undefined;
+    // המקום של היום הזה (תחנה / מדינת-הטיול); בלי קואורדינטות — גיאוקודינג
+    // של העיר. אף פעם לא עיר ברירת-מחדל אחרת.
+    const tripForPlace = findAnyTrip(params.id);
+    if (!tripForPlace) return;
+    const place = tripPlaceFor(tripForPlace, loadStops(params.id), date);
+    let cancelled = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- show loading state synchronously before the async weather fetch
     setWeather({ status: "loading", data: null });
-    fetchWithRetries(() => fetchWeather(coords)).then((res) => setWeather({ status: res ? "success" : "error", data: res }));
+    (async () => {
+      const coords = await resolvePlaceCoords(place);
+      const res = coords ? await fetchWithRetries(() => fetchWeather(coords)) : null;
+      if (!cancelled) setWeather({ status: res ? "success" : "error", data: res });
+    })();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date]);
 

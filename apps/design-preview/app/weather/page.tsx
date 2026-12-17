@@ -3,45 +3,49 @@
 import { useEffect, useState } from "react";
 import { ScreenShell, ScreenHeader, Card, WeatherSunIcon, ThermometerIcon, WindIcon, DropletIcon, COLOR, SPACE } from "../design-system";
 import type { DemoWeatherResult } from "../actions";
-import { fetchWeather } from "../weather-client";
+import { fetchWeather, destinationHour } from "../weather-client";
+import { fetchWithRetries, placeDisplayName, resolvePlaceCoords } from "../place-weather";
+import { tripPlaceFor } from "../trip-place";
+import { activeTrip } from "../trips-data";
+import { loadStops } from "../trip-content";
+import { today } from "../wallet-data";
 
-/** מסך "מזג אוויר והתראות" (25) — נתונים אמיתיים מ-Open-Meteo (fetchWeather,
- * זהה למקור בדף-הבית ובמסך היומן). ההתראות עצמן (חום קיצוני/גשם) הן דמו
- * מוצהר — אין מקור-התראות-אמיתי מחובר. */
-
-// כמה ניסיונות עם השהיה עולה — ראו הערה מקבילה ב-mobile-home-mock.tsx:
-// גם Route Handler רגיל (לא רק server action) נכשל לפעמים כשקוראים לו
-// כמה פעמים ברצף קצר, ככל הנראה הגבלת-קצב אצל הספק החינמי (Open-Meteo)
-// עצמו — ניסיון בודד לא הספיק תמיד; כמה ניסיונות עם פערים גדלים נותנים
-// סיכוי אמיתי לחלון ההגבלה לחלוף.
-async function fetchWithRetries<T>(fn: () => Promise<T | null>, delaysMs: number[] = [1000, 2000]): Promise<T | null> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      const res = await fn();
-      if (res) return res;
-    } catch {
-      // ממשיכים לניסיון הבא
-    }
-    if (attempt >= delaysMs.length) return null;
-    await new Promise((r) => setTimeout(r, delaysMs[attempt]));
-  }
-}
+/** מסך "מזג אוויר והתראות" (25) — מזג-אוויר אמיתי (Open-Meteo) למקום של
+ * הטיול הפעיל היום, והתראות שנגזרות מהתחזית עצמה (חום/גשם/רוח). */
 
 export default function WeatherScreen() {
-  const [weather, setWeather] = useState<{ status: "loading" | "success" | "error"; data: DemoWeatherResult | null }>({ status: "loading", data: null });
+  const [weather, setWeather] = useState<{ status: "loading" | "success" | "error" | "none"; data: DemoWeatherResult | null }>({ status: "loading", data: null });
+  const [placeLabel, setPlaceLabel] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchWithRetries(() => fetchWeather()).then((res) => setWeather({ status: res ? "success" : "error", data: res }));
+    const trip = activeTrip();
+    if (!trip) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount; no active trip = nothing to fetch
+      setWeather({ status: "none", data: null });
+      return;
+    }
+    const place = tripPlaceFor(trip, loadStops(trip.id), today());
+    setPlaceLabel(placeDisplayName(place));
+    let cancelled = false;
+    (async () => {
+      const coords = await resolvePlaceCoords(place);
+      const res = coords ? await fetchWithRetries(() => fetchWeather(coords)) : null;
+      if (!cancelled) setWeather({ status: res ? "success" : "error", data: res });
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
+  const alerts = weatherAlerts(weather.data);
 
   return (
     <ScreenShell>
-      <ScreenHeader title="מזג אוויר והתראות" subtitle="טוקיו, יפן" />
+      <ScreenHeader title="מזג אוויר והתראות" subtitle={placeLabel ?? (weather.status === "none" ? "אין טיול פעיל" : "")} />
 
       <Card style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div>
           <div style={{ fontSize: "34px", fontWeight: 700, color: COLOR.textPrimary }}>{weather.data?.temperatureC != null ? `${Math.round(weather.data.temperatureC)}°` : "—"}</div>
-          <div style={{ fontSize: "12px", color: COLOR.textSecondary }}>{weather.data?.condition ?? (weather.status === "loading" ? "טוען..." : "לא ידוע")}</div>
+          <div style={{ fontSize: "12px", color: COLOR.textSecondary }}>{weather.data?.condition ?? (weather.status === "loading" ? "טוען..." : weather.status === "none" ? "צרו טיול כדי לראות מזג אוויר ביעד" : "לא ניתן לאתר את מזג האוויר ביעד")}</div>
         </div>
         <WeatherSunIcon size={48} />
       </Card>
@@ -56,7 +60,7 @@ export default function WeatherScreen() {
         <div style={{ display: "flex", gap: SPACE.md, overflowX: "auto", paddingBottom: SPACE.xs }}>
           {weather.data.hourly.map((h) => (
             <div key={h.time} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", flexShrink: 0 }}>
-              <span style={{ fontSize: "10.5px", color: COLOR.textSecondary }}>{new Date(h.time).toLocaleTimeString("he-IL", { hour: "2-digit" })}</span>
+              <span style={{ fontSize: "10.5px", color: COLOR.textSecondary }}>{destinationHour(h.time)}</span>
               <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary }}>{h.temperatureC != null ? `${Math.round(h.temperatureC)}°` : "—"}</span>
             </div>
           ))}
@@ -66,9 +70,15 @@ export default function WeatherScreen() {
       <div>
         <div style={{ fontSize: "13.5px", fontWeight: 700, color: COLOR.textPrimary, marginBottom: SPACE.sm }}>התראות</div>
         <div style={{ display: "flex", flexDirection: "column", gap: SPACE.sm }}>
-          <Card style={{ borderColor: `${COLOR.warning}55`, display: "flex", alignItems: "center", gap: SPACE.sm }}>
-            <span style={{ fontSize: "12.5px", color: COLOR.warning }}>[דמו] אזהרת חום קיצוני · טוקיו</span>
-          </Card>
+          {alerts.length === 0 ? (
+            <Card style={{ fontSize: "12.5px", color: COLOR.textSecondary }}>{weather.status === "success" ? "אין התראות מזג אוויר להיום" : "אין נתוני תחזית"}</Card>
+          ) : (
+            alerts.map((text) => (
+              <Card key={text} style={{ borderColor: `${COLOR.warning}55`, display: "flex", alignItems: "center", gap: SPACE.sm }}>
+                <span role="status" style={{ fontSize: "12.5px", color: COLOR.warning }}>{text}</span>
+              </Card>
+            ))
+          )}
         </div>
       </div>
     </ScreenShell>
@@ -83,4 +93,17 @@ function MiniStat({ icon, label, value }: { icon: React.ReactNode; label: string
       <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary }}>{value}</span>
     </Card>
   );
+}
+
+/** התראות שנגזרות מהתחזית האמיתית של היום — לא טקסט קבוע. */
+function weatherAlerts(d: DemoWeatherResult | null): string[] {
+  if (!d) return [];
+  const out: string[] = [];
+  const max = d.maxTemperatureC ?? d.temperatureC;
+  if (max != null && max >= 35) out.push(`חום קיצוני — עד ${Math.round(max)}° היום`);
+  const min = d.minTemperatureC ?? d.temperatureC;
+  if (min != null && min <= 0) out.push(`קרה — עד ${Math.round(min)}° היום`);
+  if ((d.precipitationProbabilityPercent ?? 0) >= 60) out.push(`סיכוי גבוה לגשם (${d.precipitationProbabilityPercent}%)`);
+  if ((d.windSpeedKph ?? 0) >= 50) out.push(`רוח חזקה (${Math.round(d.windSpeedKph ?? 0)} קמ"ש)`);
+  return out;
 }

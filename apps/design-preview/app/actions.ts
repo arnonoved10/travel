@@ -133,11 +133,35 @@ export async function geocodeQueryAction(query: string, countryCode?: string | n
     if (countryCode) params.set("countrycodes", countryCode.toLowerCase());
     const url = `https://nominatim.openstreetmap.org/search?${params.toString()}`;
     const res = await fetch(url, { headers: { "User-Agent": "trip-master-design-preview/1.0 (demo, read-only)" } });
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      const hit = Array.isArray(data) ? data[0] : null;
+      if (hit && hit.lat != null && hit.lon != null) {
+        return { lat: Number(hit.lat), lon: Number(hit.lon), displayName: String(hit.display_name ?? trimmed) };
+      }
+    }
+  } catch {
+    // נופלים לגיבוי למטה
+  }
+  return geocodeOpenMeteo(trimmed, countryCode);
+}
+
+/**
+ * גיבוי ל-Nominatim (שחוסם לפעמים לפי IP/הגבלת-קצב): ה-Geocoding החינמי
+ * של Open-Meteo — ברמת עיר בלבד, תומך בשמות בעברית. נמצא בבדיקה כש-
+ * Nominatim החזיר 629 והמסכים נשארו בלי מיקום.
+ */
+async function geocodeOpenMeteo(query: string, countryCode?: string | null): Promise<{ lat: number; lon: number; displayName: string } | null> {
+  try {
+    const params = new URLSearchParams({ name: query, count: "1", language: "he", format: "json" });
+    if (countryCode) params.set("countryCode", countryCode.toUpperCase());
+    const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${params.toString()}`);
     if (!res.ok) return null;
     const data = await res.json();
-    const hit = Array.isArray(data) ? data[0] : null;
-    if (!hit || hit.lat == null || hit.lon == null) return null;
-    return { lat: Number(hit.lat), lon: Number(hit.lon), displayName: String(hit.display_name ?? trimmed) };
+    const hit = Array.isArray(data?.results) ? data.results[0] : null;
+    if (!hit || typeof hit.latitude !== "number" || typeof hit.longitude !== "number") return null;
+    const label = [hit.name, hit.country].filter(Boolean).join(", ");
+    return { lat: hit.latitude, lon: hit.longitude, displayName: label || query };
   } catch {
     return null;
   }

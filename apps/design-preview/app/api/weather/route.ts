@@ -12,7 +12,6 @@ import { getAuthorizedUserId } from "../../../lib/auth-guard";
  * server action באותו קובץ ובאותה שיטה, לא נכשל אף פעם באותן בדיקות).
  * getDemoWeatherAction הוסרה מ-app/actions.ts לטובת המסלול הזה בלבד.
  */
-const BANGKOK = { lat: 13.7563, lng: 100.5018 };
 
 export async function GET(request: Request) {
   if (!(await getAuthorizedUserId())) {
@@ -22,15 +21,16 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const latParam = searchParams.get("lat");
   const lngParam = searchParams.get("lng");
-  let coords = BANGKOK;
-  if (latParam && lngParam) {
-    const lat = Number(latParam);
-    const lng = Number(lngParam);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
-      return NextResponse.json({ error: "invalid coordinates" }, { status: 400 });
-    }
-    coords = { lat, lng };
+  // אין ברירת-מחדל של עיר קבועה: בלי מיקום תקין — 400, והלקוח מציג "לא ידוע".
+  if (!latParam || !lngParam) {
+    return NextResponse.json({ error: "missing coordinates" }, { status: 400 });
   }
+  const lat = Number(latParam);
+  const lng = Number(lngParam);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    return NextResponse.json({ error: "invalid coordinates" }, { status: 400 });
+  }
+  const coords = { lat, lng };
 
   try {
     const [current, daily, hourly] = await Promise.all([
