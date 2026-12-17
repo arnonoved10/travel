@@ -74,7 +74,7 @@ export default function ExpenseHistoryScreen() {
 
       {selected.size > 0 ? (
         <Card style={{ display: "flex", justifyContent: "space-between" }}>
-          <span style={{ fontSize: "12px", color: COLOR.textSecondary }}>סה"כ נבחר</span>
+          <span style={{ fontSize: "12px", color: COLOR.textSecondary }}>סה&quot;כ נבחר</span>
           <span style={{ fontSize: "14px", fontWeight: 700, color: COLOR.textPrimary }}>
             <Money text={formatMoney(selectedTotal, "ILS")} />
           </span>

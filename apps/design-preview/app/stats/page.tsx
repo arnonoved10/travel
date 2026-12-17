@@ -30,6 +30,7 @@ export default function StatsScreen() {
 
   useEffect(() => {
     const list = allTrips();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setTrips(list);
     setInputs(
       list.map((t) => {

@@ -63,6 +63,7 @@ function AddExpenseForm() {
   const [openGroup, setOpenGroup] = useState<string>(() => groupedCategories.find((g) => g.items.includes("אחר"))?.label ?? CATEGORY_GROUPS[0]!.label);
   useEffect(() => {
     const g = groupedCategories.find((g) => g.items.includes(category));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- open the group of a category set programmatically (edit prefill / OCR)
     if (g) setOpenGroup(g.label);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [category]);
@@ -94,6 +95,7 @@ function AddExpenseForm() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- custom categories live in localStorage; read after mount for SSR-safe hydration
     setCategories(allCategories());
   }, []);
 
@@ -114,7 +116,6 @@ function AddExpenseForm() {
     if (store.hydrated && !isEditMode && !currencyTouched.current) {
       setCurrency(store.localCurrency.currencyCode);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store.hydrated, store.localCurrency.currencyCode, isEditMode]);
 
   // מילוי-מראש בעת עריכה
@@ -134,6 +135,7 @@ function AddExpenseForm() {
       setNotes(editing.notes ?? "");
       if (editing.splitWith && editing.splitWith.length > 0) {
         splitDefaulted.current = true;
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time prefill of the edit form once the stored expense has hydrated
         setSplit({
           shared: true,
           paidBy: editing.paidBy || ME_ID,
@@ -147,7 +149,6 @@ function AddExpenseForm() {
         getImage(receiptId).then((url) => { if (url) setReceiptDataUrl(url); });
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
 
   // הגעה עם ?shared=1: משתתפי-ברירת-המחדל = אני + כל השותפים (אחרי שנטענו).
@@ -158,14 +159,10 @@ function AddExpenseForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store.hydrated]);
 
-  // ברירת-מחדל לכרטיס: הכרטיס הראשי (אם קיים) כשעוברים לתשלום באשראי
-  useEffect(() => {
-    if (method === "credit" && !cardId && store.cards.length > 0) {
-      setCardId(store.cards.find((c) => c.isPrimary)?.id ?? store.cards[0]!.id);
-    }
-    if (method !== "credit") setCardId(undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [method, store.cards.length]);
+  // ברירת-מחדל לכרטיס: הכרטיס הראשי (אם קיים) כשמשלמים באשראי ולא נבחר
+  // כרטיס במפורש — נגזר בזמן-רינדור (במקום effect שמסנכרן state), ותמיד
+  // undefined כשאמצעי-התשלום אינו אשראי.
+  const selectedCardId = method === "credit" ? cardId ?? store.cards.find((c) => c.isPrimary)?.id ?? store.cards[0]?.id : undefined;
 
   async function handleReceiptFile(file: File) {
     setOcrState("loading");
@@ -242,7 +239,7 @@ function AddExpenseForm() {
     const tipValue = tip && Number(tip) > 0 ? Number(tip) : 0;
     const finalAmount = tipMode === "separate" ? Number(amount) + tipValue : Number(amount);
     store.saveExpense(
-      { title: title.trim(), merchant: merchant || undefined, category, currency, amount: finalAmount, tipAmount: tipValue > 0 ? tipValue : undefined, date, time, paymentMethod: companionPaid ? "other" : method, cardId: companionPaid ? undefined : cardId, notes: notes || undefined, ...splitResult.fields },
+      { title: title.trim(), merchant: merchant || undefined, category, currency, amount: finalAmount, tipAmount: tipValue > 0 ? tipValue : undefined, date, time, paymentMethod: companionPaid ? "other" : method, cardId: companionPaid ? undefined : selectedCardId, notes: notes || undefined, ...splitResult.fields },
       receiptDataUrl,
       editId ?? undefined
     );
@@ -353,9 +350,9 @@ function AddExpenseForm() {
                     flexShrink: 0,
                     padding: "9px 14px",
                     borderRadius: "12px",
-                    background: cardId === c.id ? `${COLOR.primary}22` : COLOR.card,
-                    border: `1px solid ${cardId === c.id ? COLOR.primary : COLOR.border}`,
-                    color: cardId === c.id ? COLOR.primaryLight : COLOR.textSecondary,
+                    background: selectedCardId === c.id ? `${COLOR.primary}22` : COLOR.card,
+                    border: `1px solid ${selectedCardId === c.id ? COLOR.primary : COLOR.border}`,
+                    color: selectedCardId === c.id ? COLOR.primaryLight : COLOR.textSecondary,
                     fontSize: "12.5px",
                     fontWeight: 700,
                     cursor: "pointer",

@@ -19,6 +19,7 @@ export default function ReorderStopsScreen() {
   const [tripId] = useState(() => currentScopeTripId());
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setStops(loadStops(tripId));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

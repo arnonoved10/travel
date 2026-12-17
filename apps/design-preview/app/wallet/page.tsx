@@ -923,7 +923,7 @@ function ExchangeRatesSection({ rates, localCurrency }: { rates: { status: "load
           <span style={{ fontSize: "9.5px", fontWeight: 700, color: COLOR.warning }}>נתוני הדגמה</span>
         )}
       </div>
-      <div style={{ fontSize: "10.5px", color: COLOR.textMuted, marginBottom: "10px" }}>שער-מידע להשוואה בלבד — אינו קובע את הסכום שיתקבל בפועל בהמרה אמיתית (ר' טאב "פעולות" ← המרה)</div>
+      <div style={{ fontSize: "10.5px", color: COLOR.textMuted, marginBottom: "10px" }}>שער-מידע להשוואה בלבד — אינו קובע את הסכום שיתקבל בפועל בהמרה אמיתית (ר&apos; טאב &quot;פעולות&quot; ← המרה)</div>
       <div style={{ display: "flex", gap: "6px", marginBottom: "12px", overflowX: "auto" }}>
         {[...fixedCandidates, "custom"].map((t) => (
           <button key={t} type="button" onClick={() => setTab(t)} style={{ padding: "6px 12px", borderRadius: "999px", fontSize: "11px", fontWeight: 700, whiteSpace: "nowrap", cursor: "pointer", background: tab === t ? COLOR.purple : "rgba(255,255,255,0.06)", border: `1px solid ${tab === t ? COLOR.purple : COLOR.cardBorder}`, color: "#fff" }}>

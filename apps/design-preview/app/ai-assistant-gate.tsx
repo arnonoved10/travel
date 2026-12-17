@@ -32,6 +32,7 @@ export function AIAssistantGate() {
       unsubscribe = () => data.subscription.unsubscribe();
     } catch {
       // משתני Supabase חסרים — אין דרך לדעת מי מחובר, ולכן לא מציגים.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- sync fallback when the Supabase client can't be created (external auth system)
       if (isActive) setIsSignedIn(false);
     }
 

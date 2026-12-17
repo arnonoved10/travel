@@ -19,6 +19,7 @@ export default function TripsListScreen() {
   const [trips, setTrips] = useState<DemoTrip[]>([]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setTrips(allTrips());
   }, []);
 

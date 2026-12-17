@@ -19,6 +19,7 @@ export default function BookingDetailsScreen() {
   const [editing, setEditing] = useState(false);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setBooking(findBooking(params.id));
   }, [params.id]);
 

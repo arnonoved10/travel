@@ -6,6 +6,8 @@ import { ScreenShell, ScreenHeader, Card, Field, PrimaryButton, COLOR, SPACE, in
 import { CurrencyPickerButton } from "../../../pickers";
 import { today, nowTime, defaultCurrencyPriority, allCategories, categoryColor, nextId, type PaymentMethod } from "../../../wallet-data";
 import { useWalletStore } from "../../../wallet-store";
+import { ME_ID } from "../../../split-logic";
+import { SplitFields, emptySplitState, splitFieldsForSave, type SplitFormState } from "../split-fields";
 
 const CATEGORY_COLOR: Record<string, string> = { מלון: COLOR.primary, מסעדות: COLOR.warning, תחבורה: "#4f8fe0", פעילויות: COLOR.success, קניות: "#e0699a", אחר: COLOR.textSecondary };
 
@@ -19,6 +21,13 @@ interface BatchRow {
   tipMode: "included" | "separate";
   method: PaymentMethod;
   cardId?: string;
+  /** "מי שילם" / "בין מי מתחלק" — אותו רכיב ואותה ולידציה כמו בטופס-ההוצאה הבודד. */
+  split: SplitFormState;
+}
+
+function rowTotal(row: BatchRow): number {
+  const tipValue = row.tip && Number(row.tip) > 0 ? Number(row.tip) : 0;
+  return row.tipMode === "separate" ? Number(row.amount) + tipValue : Number(row.amount);
 }
 
 /** הוספת כמה הוצאות בבת-אחת — לפי בקשה מפורשת: "יצאתי לבלות והייתי
@@ -36,18 +45,20 @@ export default function BatchExpenseScreen() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- custom categories live in localStorage; read after mount for SSR-safe hydration
     setCategories(allCategories());
   }, []);
 
   useEffect(() => {
     if (store.hydrated && rows.length === 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- first row needs the local currency, known only after the store hydrates
       setRows([makeRow(store.localCurrency.currencyCode)]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store.hydrated]);
 
   function makeRow(currency: string): BatchRow {
-    return { key: nextId("row"), category: "אחר", title: "", currency, amount: "", tip: "", tipMode: "included", method: "cash", cardId: undefined };
+    return { key: nextId("row"), category: "אחר", title: "", currency, amount: "", tip: "", tipMode: "included", method: "cash", cardId: undefined, split: emptySplitState() };
   }
 
   function addRow() {
@@ -65,9 +76,22 @@ export default function BatchExpenseScreen() {
   function handleSaveAll() {
     const valid = rows.filter((r) => r.title.trim() && Number(r.amount) > 0);
     if (valid.length === 0) return setError("יש להזין לפחות הוצאה אחת עם שם וסכום");
+    // ולידציה של כל השורות לפני שמירה כלשהי — כדי ששגיאה בשורה אחת לא
+    // תשאיר חלק מההוצאות שמורות וחלק לא.
+    const prepared = [];
     for (const row of valid) {
+      const label = `הוצאה ${rows.indexOf(row) + 1}`;
+      if (row.tipMode === "included" && row.tip && Number(row.tip) > Number(row.amount)) return setError(`${label}: הטיפ לא יכול להיות גדול מהסכום הכולל`);
+      const splitResult = splitFieldsForSave(row.split, rowTotal(row));
+      if (!splitResult.ok) return setError(`${label}: ${splitResult.error}`);
+      prepared.push({ row, splitFields: splitResult.fields });
+    }
+    setError(null);
+    for (const { row, splitFields } of prepared) {
       const tipValue = row.tip && Number(row.tip) > 0 ? Number(row.tip) : 0;
-      const finalAmount = row.tipMode === "separate" ? Number(row.amount) + tipValue : Number(row.amount);
+      const finalAmount = rowTotal(row);
+      // שותף שילם → לא אמצעי-התשלום/הכרטיס שלי (כמו בטופס הבודד).
+      const companionPaid = row.split.shared && row.split.paidBy !== ME_ID;
       store.saveExpense(
         {
           title: row.title.trim(),
@@ -77,8 +101,9 @@ export default function BatchExpenseScreen() {
           tipAmount: tipValue > 0 ? tipValue : undefined,
           date,
           time,
-          paymentMethod: row.method,
-          cardId: row.cardId,
+          paymentMethod: companionPaid ? "other" : row.method,
+          cardId: companionPaid ? undefined : row.cardId,
+          ...splitFields,
         },
         null
       );
@@ -171,6 +196,17 @@ export default function BatchExpenseScreen() {
             </div>
           </div>
 
+          <SplitFields
+            state={row.split}
+            onChange={(next) => updateRow(row.key, { split: next })}
+            companions={store.companions}
+            amount={rowTotal(row) || 0}
+            currency={row.currency}
+            tripId={store.tripId}
+          />
+
+          {row.split.shared && row.split.paidBy !== ME_ID ? null : (
+          <>
           <div style={{ display: "flex", gap: SPACE.sm }}>
             <button
               type="button"
@@ -201,6 +237,8 @@ export default function BatchExpenseScreen() {
               ))}
             </div>
           ) : null}
+          </>
+          )}
         </Card>
       ))}
 

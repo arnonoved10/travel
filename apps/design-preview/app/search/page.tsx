@@ -211,6 +211,7 @@ function SearchContent() {
   const [recent, setRecent] = useState<string[]>([]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setData(loadSearchData());
     const stored = loadJSON<string[]>(SK_RECENT_SEARCHES, []);
     const next = initialQuery.trim() ? addRecentSearch(stored, initialQuery) : stored;

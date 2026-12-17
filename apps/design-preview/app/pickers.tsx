@@ -183,10 +183,14 @@ export function CurrencyPickerSheet({
   priorityCodes?: string[];
 }) {
   const [query, setQuery] = useState("");
-  const allCodes = options ?? Object.keys(CURRENCY_META).filter((c) => CURRENCY_META[c]?.code === c);
-  const uniqueCodes = Array.from(new Set(allCodes));
-  const priorityRank = new Map((priorityCodes ?? []).map((code, i) => [code, i]));
+  // מפתחות-מחרוזת יציבים (ההורים מעבירים מערכים חדשים בכל רינדור) — ה-memo
+  // תלוי בתוכן הרשימות, לא בזהות המערך.
+  const optionsKey = options ? options.join(",") : null;
+  const priorityKey = (priorityCodes ?? []).join(",");
   const results = useMemo(() => {
+    const allCodes = optionsKey != null ? (optionsKey ? optionsKey.split(",") : []) : Object.keys(CURRENCY_META).filter((c) => CURRENCY_META[c]?.code === c);
+    const uniqueCodes = Array.from(new Set(allCodes));
+    const priorityRank = new Map((priorityKey ? priorityKey.split(",") : []).map((code, i) => [code, i]));
     const q = normalize(query);
     const list = uniqueCodes
       .map((code) => ({ code, meta: currencyMeta(code), country: Object.values(COUNTRIES).find((c) => c.currencyCodes[0] === code) }))
@@ -197,8 +201,7 @@ export function CurrencyPickerSheet({
       if (aRank !== bRank) return aRank - bRank;
       return a.code.localeCompare(b.code);
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, options?.join(","), priorityCodes?.join(",")]);
+  }, [query, optionsKey, priorityKey]);
   return (
     <PickerSheet title="בחירת מטבע" onClose={onClose}>
       <SearchBox value={query} onChange={setQuery} placeholder="חיפוש מטבע לפי קוד, שם או מדינה..." />

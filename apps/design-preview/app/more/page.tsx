@@ -257,6 +257,7 @@ export function BackupSection({ onBack, showToast, tripId }: { onBack: () => voi
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setLastBackupAt(loadJSON<string | null>(tripScopedKey(SK.lastBackupAt, tripId), null));
   }, [tripId]);
 
@@ -331,6 +332,7 @@ export function DocumentsSection({ onBack, showToast }: { onBack: () => void; sh
   const pendingDelete = useRef<{ doc: DocumentEntry; index: number } | null>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setDocuments(loadJSON(SK.documents, []));
     setHydrated(true);
   }, []);
@@ -518,6 +520,7 @@ export function ProfileSection({ onBack, showToast }: { onBack: () => void; show
   const displayedPhoto = photoPreview !== undefined ? photoPreview : storedPhotoUrl;
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setProfile(loadJSON(SK.profile, DEFAULT_PROFILE));
   }, []);
 
@@ -627,6 +630,7 @@ export function SettingsSection({ onBack, showToast }: { onBack: () => void; sho
   const [storageBytes, setStorageBytes] = useState(0);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setSettings(loadJSON(SK.settings, DEFAULT_SETTINGS));
     setBaseCurrency(loadJSON(SK.baseCcy, "ILS"));
     setNotifStatus(typeof Notification !== "undefined" ? Notification.permission : "unsupported");

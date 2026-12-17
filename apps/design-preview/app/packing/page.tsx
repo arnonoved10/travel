@@ -37,6 +37,7 @@ export default function PackingListScreen() {
   const [tripId] = useState(() => currentScopeTripId());
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setCategories(loadJSON(tripScopedKey(SK_PACKING, tripId), DEFAULT_CATEGORIES));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

@@ -27,6 +27,7 @@ export default function TransportScreen() {
 
   // קריאת localStorage רק אחרי mount (כמו שאר המסכים) — אין hydration mismatch.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     load();
     setNow(new Date());
     const id = setInterval(() => setNow(new Date()), 30_000);
@@ -35,7 +36,6 @@ export default function TransportScreen() {
       clearInterval(id);
       window.removeEventListener(LOCAL_DATA_CHANGED_EVENT, load);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const todayStr = today();

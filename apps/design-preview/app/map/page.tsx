@@ -257,6 +257,7 @@ export default function MapPreviewScreen() {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setTripId(activeTrip()?.id ?? null);
     reload();
     setChecked(true);
@@ -299,13 +300,13 @@ export default function MapPreviewScreen() {
   // "הימים שלי" — לפי דרישה מפורשת שלא להישאר על תצוגה רחבה (כל אסיה)
   // כשבפועל נבחר אזור מצומצם.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- bump a fit-to-bounds signal for the external MapLibre map when the selection changes
     setFitSignal((v) => v + 1);
     setSelectedId(null);
     setHighlightedDay(null);
     setPendingPoiAdd(null);
     setPendingUtilityView(null);
     setSelectedCustomMarker(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewMode, selectedDays]);
 
   const sortedStops = useMemo(() => [...stops].sort((a, b) => (a.startDate < b.startDate ? -1 : 1)), [stops]);
@@ -412,7 +413,6 @@ export default function MapPreviewScreen() {
 
   // --- נקודות-התחלה/סיום (יום-בודד בלבד — ר' route-planning.ts) ---
   const dayPrefs = singleSelectedDay ? loadDayRoutePrefs(scopedTripId, singleSelectedDay) : null;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   void dayPrefsVersion; // תלות מכוונת: מכריחה re-render אחרי שינוי-prefs (loadDayRoutePrefs לא state בעצמו)
 
   interface RoutePoint {
@@ -435,7 +435,9 @@ export default function MapPreviewScreen() {
 
   // אזהרה אמיתית (לא ניחוש): נקודת-הסיום רחוקה משמעותית מהמרחק-הממוצע בין
   // שאר הנקודות של אותו יום — ייתכן שאינה מתאימה למסלול.
-  const endpointWarning = useMemo(() => {
+  // בלי useMemo: התלויות (dayRoutePoints וכו') נבנות מחדש בכל רינדור, כך
+  // שה-memo ממילא לא חסך דבר — חישוב זול וישיר.
+  const endpointWarning = (() => {
     if (!singleSelectedDay || dayRoutePoints.length < 3 || !resolvedEndPoint) return null;
     const others = dayRoutePoints.filter((p) => p.id !== resolvedEndPoint.id);
     const avgGap = totalRouteKm(others) / Math.max(1, others.length - 1);
@@ -446,7 +448,7 @@ export default function MapPreviewScreen() {
       return `נקודת הסיום (${resolvedEndPoint.label}) רחוקה משמעותית — מרחק אווירי משוער של כ-${formatKm(gapToEnd)} משאר המסלול של היום (לא מרחק נסיעה בפועל) — ייתכן שכדאי לבדוק את הבחירה.`;
     }
     return null;
-  }, [singleSelectedDay, dayRoutePoints, resolvedEndPoint]);
+  })();
 
   // --- מפה: נקודות לפי מצב-תצוגה ---
   const tripPoints: MapPoint3D[] = stopsWithCoords.map((s, i) => ({
@@ -508,6 +510,7 @@ export default function MapPreviewScreen() {
 
   useEffect(() => {
     if ((viewMode !== "recommendations" && !mapFilterActive) || !searchCenter) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clear stale results synchronously before the async fetch below
       setRecommendedPlaces([]);
       setUtilityPlaces([]);
       return;
@@ -630,6 +633,7 @@ export default function MapPreviewScreen() {
   // --- מזג-אוויר אמיתי (Open-Meteo, ר' fetchWeather המשותף) ליום בודד בלבד ---
   useEffect(() => {
     if (!isSingleDaySelected || !referenceCenter) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clear stale weather synchronously before the async fetch below
       setWeather({ status: "idle", data: null });
       return;
     }
@@ -994,7 +998,7 @@ export default function MapPreviewScreen() {
       ) : null}
 
       {viewMode === "recommendations" ? (
-        <div style={{ padding: "4px 16px 0", fontSize: "10.5px", color: COLOR.textSecondary, flexShrink: 0 }}>* "פתוח עכשיו" מבוסס תג opening_hours אמיתי מ-OpenStreetMap, כשקיים בפורמט פשוט. מקומות בלי תג כזה לא מסוננים (לא ידוע, לא "סגור").</div>
+        <div style={{ padding: "4px 16px 0", fontSize: "10.5px", color: COLOR.textSecondary, flexShrink: 0 }}>* &quot;פתוח עכשיו&quot; מבוסס תג opening_hours אמיתי מ-OpenStreetMap, כשקיים בפורמט פשוט. מקומות בלי תג כזה לא מסוננים (לא ידוע, לא &quot;סגור&quot;).</div>
       ) : null}
 
       {endpointWarning ? (
@@ -1008,7 +1012,7 @@ export default function MapPreviewScreen() {
               + הוספה כפעילות
             </button>
           ) : (
-            <div style={{ fontSize: "10.5px", color: COLOR.textSecondary }}>בחרו יום בודד ב"הימים שלי" כדי להוסיף כפעילות</div>
+            <div style={{ fontSize: "10.5px", color: COLOR.textSecondary }}>בחרו יום בודד ב&quot;הימים שלי&quot; כדי להוסיף כפעילות</div>
           )}
         </SidePanel>
       ) : null}
@@ -1099,7 +1103,7 @@ export default function MapPreviewScreen() {
         <div style={{ margin: "4px 16px 0", padding: "6px 10px", borderRadius: "10px", background: "rgba(255,255,255,0.04)", display: "flex", flexWrap: "wrap", gap: "4px 12px", fontSize: "11.5px", color: COLOR.textSecondary, flexShrink: 0 }}>
           <span>מרחק בתוך הימים: <b style={{ color: "#fff" }}>{formatKm(withinDaysKm)}</b></span>
           <span>מרחק מעבר בין ימים: <b style={{ color: "#fff" }}>{formatKm(transferKm)}</b></span>
-          <span>סה"כ: <b style={{ color: "#fff" }}>{formatKm(summaryKm)}</b></span>
+          <span>סה&quot;כ: <b style={{ color: "#fff" }}>{formatKm(summaryKm)}</b></span>
         </div>
       ) : null}
       {stops.length > 0 && viewMode !== "trip" ? (

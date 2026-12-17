@@ -52,6 +52,7 @@ export default function TripReportScreen() {
 
   useEffect(() => {
     const found = findAnyTrip(params.id);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setTrip(found);
     if (found) {
       setSnapshot(readTripSnapshot(found.id));

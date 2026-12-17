@@ -36,6 +36,7 @@ export default function FlightsScreen() {
       setLoaded(true);
     };
     load();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- current time must be read on the client after mount (SSR-safe)
     setNow(new Date());
     const id = setInterval(() => setNow(new Date()), 30_000);
     window.addEventListener(LOCAL_DATA_CHANGED_EVENT, load);

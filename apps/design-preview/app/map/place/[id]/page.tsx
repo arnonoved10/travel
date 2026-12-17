@@ -21,6 +21,7 @@ export default function PlaceDetailsScreen() {
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setStop(loadStops(currentScopeTripId()).find((s) => s.id === params.id) ?? null);
   }, [params.id]);
 

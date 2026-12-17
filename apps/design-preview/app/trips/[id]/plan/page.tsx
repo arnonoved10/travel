@@ -117,16 +117,18 @@ function WeatherThunderstormIcon({ size = 30 }: { size?: number }) {
     </svg>
   );
 }
-function weatherIconFor(condition: string | null, isNight: boolean) {
+/** אייקון מזג-אוויר לפי תיאור-המצב — רכיב ברמת-המודול (לא "const Icon =
+ * ..." בתוך רינדור), כדי ש-React לא יראה רכיב חדש בכל רינדור. */
+function WeatherIcon({ condition, isNight, size }: { condition: string | null; isNight: boolean; size: number }) {
   const c = condition ?? "";
-  if (c.includes("סופת רעמים")) return WeatherThunderstormIcon;
-  if (c.includes("גשם כבד") || c.includes("ממטרים עזים") || c.includes("שלג")) return WeatherHeavyRainIcon;
-  if (c.includes("גשם") || c.includes("טפטוף") || c.includes("ממטרים")) return WeatherLightRainIcon;
-  if (c.includes("ערפל")) return WeatherFogIcon;
-  if (c.includes("מעונן חלקית") || c.includes("בהיר בעיקר")) return isNight ? WeatherMoonIcon : WeatherPartlyCloudyIcon;
-  if (c.includes("מעונן")) return WeatherCloudyIcon;
-  if (c.includes("בהיר")) return isNight ? WeatherMoonIcon : WeatherSunIcon;
-  return isNight ? WeatherMoonIcon : WeatherSunIcon;
+  if (c.includes("סופת רעמים")) return <WeatherThunderstormIcon size={size} />;
+  if (c.includes("גשם כבד") || c.includes("ממטרים עזים") || c.includes("שלג")) return <WeatherHeavyRainIcon size={size} />;
+  if (c.includes("גשם") || c.includes("טפטוף") || c.includes("ממטרים")) return <WeatherLightRainIcon size={size} />;
+  if (c.includes("ערפל")) return <WeatherFogIcon size={size} />;
+  if (c.includes("מעונן חלקית") || c.includes("בהיר בעיקר")) return isNight ? <WeatherMoonIcon size={size} /> : <WeatherPartlyCloudyIcon size={size} />;
+  if (c.includes("מעונן")) return <WeatherCloudyIcon size={size} />;
+  if (c.includes("בהיר")) return isNight ? <WeatherMoonIcon size={size} /> : <WeatherSunIcon size={size} />;
+  return isNight ? <WeatherMoonIcon size={size} /> : <WeatherSunIcon size={size} />;
 }
 // ---------- ציר-זמן אנכי ליום הנבחר (חלק 8 בתוכנית): "שעות כסולם,
 // פעילויות ממוקמות-לפי-שעה לאורכו" — נתון אמיתי מ-a.time (לא ממציא
@@ -182,10 +184,10 @@ function WeatherCard({ weather, cityLabel }: { weather: { status: "loading" | "s
   const [isNight, setIsNight] = useState(false);
   useEffect(() => {
     const hour = new Date().getHours();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- local hour is client-only; read after mount to avoid hydration mismatch (#418)
     setIsNight(hour < 6 || hour >= 19);
   }, []);
   const d = weather.data;
-  const Icon = weatherIconFor(d?.condition ?? null, isNight);
   const rainSoon = (d?.precipitationProbabilityPercent ?? 0) >= 50;
   const recommendation =
     weather.status !== "success"
@@ -201,7 +203,7 @@ function WeatherCard({ weather, cityLabel }: { weather: { status: "loading" | "s
       <button type="button" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", background: "none", border: "none", padding: 0, cursor: "pointer" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
           <span style={{ fontSize: "32px", fontWeight: 800, color: COLOR.textPrimary }}>{weather.status === "success" ? `${Math.round(d?.temperatureC ?? 0)}°` : weather.status === "loading" ? "…" : "—"}</span>
-          <Icon size={30} />
+          <WeatherIcon condition={d?.condition ?? null} isNight={isNight} size={30} />
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           <div style={{ textAlign: "end", fontSize: "11.5px", color: COLOR.textSecondary }}>
@@ -244,11 +246,10 @@ function WeatherCard({ weather, cityLabel }: { weather: { status: "loading" | "s
           {d.hourly.length > 0 ? (
             <div style={{ display: "flex", gap: "8px", overflowX: "auto", marginBottom: "10px" }}>
               {d.hourly.map((h, i) => {
-                const HourIcon = weatherIconFor(h.condition, isNight);
                 return (
                   <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "3px", minWidth: "48px", flexShrink: 0 }}>
                     <div style={{ fontSize: "10px", color: COLOR.textSecondary }}>{new Date(h.time).toLocaleTimeString("he-IL", { hour: "2-digit" })}</div>
-                    <HourIcon size={20} />
+                    <WeatherIcon condition={h.condition} isNight={isNight} size={20} />
                     <div style={{ fontSize: "11px", fontWeight: 700, color: COLOR.textPrimary }}>{Math.round(h.temperatureC ?? 0)}°</div>
                   </div>
                 );
@@ -301,6 +302,7 @@ function DailyPlanContent() {
 
   useEffect(() => {
     const loaded = findAnyTrip(params.id);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setTrip(loaded);
     // אם לא הגיע יום מפורש ב-URL (?day=) והיום שגוי-כברירת-מחדל (today())
     // לא נמצא בכלל בטווח התאריכים של הטיול (טיול עתידי/היסטורי) — עוברים
@@ -311,6 +313,7 @@ function DailyPlanContent() {
   }, [params.id]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setActivities(activitiesForDate(params.id, date));
     setCity(cityForDate(params.id, date));
     reloadActivityCounts();
@@ -343,6 +346,7 @@ function DailyPlanContent() {
   useEffect(() => {
     const stop = loadStops(params.id).find((s) => date >= s.startDate && date <= s.endDate);
     const coords = stop?.lat != null && stop?.lon != null ? { lat: stop.lat, lng: stop.lon } : undefined;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- show loading state synchronously before the async weather fetch
     setWeather({ status: "loading", data: null });
     fetchWithRetries(() => fetchWeather(coords)).then((res) => setWeather({ status: res ? "success" : "error", data: res }));
     // eslint-disable-next-line react-hooks/exhaustive-deps

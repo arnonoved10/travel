@@ -1,6 +1,6 @@
 import { CURRENCY_META, COUNTRY_BY_CODE, type CountryEntry } from "./country-currency-data";
 import { getImage, putImage } from "./image-store";
-import { ME_ID, payerOf, myShareOf, type SplitMode } from "./split-logic";
+import { ME_ID, payerOf, myShareOf, isPaidByMe, type SplitMode } from "./split-logic";
 
 /**
  * לוגיקה/טיפוסים/אחסון משותפים לארנק (wallet/page.tsx) ולמסך "עוד"
@@ -130,6 +130,10 @@ export interface Settlement {
   currency: string;
   date: string;
   note?: string;
+  /** האם רישום ההחזר עדכן גם את יתרת-המזומן שלי בארנק (רק כשאני המשלם
+   * או המקבל). חסר = לא עדכן (החזרים שנרשמו לפני שהאפשרות נוספה). עריכה/
+   * מחיקה של ההחזר הופכת את אותה השפעה בדיוק. */
+  walletAdjusted?: boolean;
 }
 /** פיקדון (מלון/רכב שכור/וכו') — סכום שמוחזק זמנית ואמור לחזור, לא הוצאה
  * אמיתית: יורד מהארנק/נספר על הכרטיס כשניתן, וחוזר/מזוכה כשמסמנים
@@ -609,4 +613,86 @@ export function resolveLocalCurrency(opts: { manualCountryCode: string | null; g
     if (country) return { currencyCode: country.currencyCodes[0]!, countryCode: country.code, source: "geo", sourceLabel: "לפי מיקום המכשיר" };
   }
   return { currencyCode: opts.baseCurrency, countryCode: primaryCountryForCurrency(opts.baseCurrency)?.code ?? null, source: "default", sourceLabel: "ברירת המחדל שלך" };
+}
+
+// ============================== השפעת-תנועות על יתרות-הארנק ==============================
+// פונקציות טהורות (בלי React/localStorage) — מקור-אמת יחיד לשאלה "כמה
+// התנועה הזו מזיזה את היתרה/ה-spent של כל מטבע", כך שהוספה, עריכה (ביטול
+// ההשפעה הישנה + החלת החדשה), מחיקה ו"בטל" משתמשים באותו חישוב בדיוק.
+// יתרות/כרטיסים = מה ששילמתי בפועל (isPaidByMe) — הוצאה ששילם שותף לא נוגעת בהן.
+
+export interface BalanceDelta {
+  code: string;
+  /** שינוי ביתרה הזמינה (מזומן) במטבע. */
+  balance: number;
+  /** שינוי ב"הוצאתי" במטבע. */
+  spent: number;
+}
+
+/** sign=1: ההוצאה יורדת מהמזומן (ונספרת כ-spent) / נספרת על האשראי (spent בלבד);
+ * sign=-1: ביטול אותה השפעה. הוצאה ששילם שותף — אין השפעה. */
+export function expenseBalanceDeltas(e: Pick<Expense, "currency" | "amount" | "paymentMethod" | "paidBy">, sign: 1 | -1 = 1): BalanceDelta[] {
+  if (!isPaidByMe(e) || !e.amount) return [];
+  if (e.paymentMethod !== "credit") return [{ code: e.currency, balance: -sign * e.amount, spent: sign * e.amount }];
+  return [{ code: e.currency, balance: 0, spent: sign * e.amount }];
+}
+
+/** פיקדון ממתין: מזומן יורד מהיתרה (לא spent), אשראי נספר כ-spent. פיקדון
+ * שכבר הוחזר — ההשפעה כבר בוטלה, ולכן אין השפעה. */
+export function depositBalanceDeltas(d: Pick<Deposit, "currency" | "amount" | "paymentMethod" | "status">, sign: 1 | -1 = 1): BalanceDelta[] {
+  if (d.status !== "pending" || !d.amount) return [];
+  if (d.paymentMethod !== "credit") return [{ code: d.currency, balance: -sign * d.amount, spent: 0 }];
+  return [{ code: d.currency, balance: 0, spent: sign * d.amount }];
+}
+
+export function conversionBalanceDeltas(c: Pick<ConversionRecord, "fromCurrency" | "fromAmount" | "toCurrency" | "toAmount">, sign: 1 | -1 = 1): BalanceDelta[] {
+  return mergeBalanceDeltas([
+    { code: c.fromCurrency, balance: -sign * c.fromAmount, spent: 0 },
+    { code: c.toCurrency, balance: sign * c.toAmount, spent: 0 },
+  ]);
+}
+
+/** החזר בין שותפים משפיע על יתרת-המזומן שלי רק אם נרשם עם walletAdjusted
+ * ורק כשאני צד בו: שילמתי = יורד, קיבלתי = עולה. לא נוגע ב-spent (ההחזר
+ * אינו הוצאה — החלק שלי כבר נספר בהוצאה עצמה). */
+export function settlementBalanceDeltas(s: Pick<Settlement, "fromId" | "toId" | "amount" | "currency" | "walletAdjusted">, sign: 1 | -1 = 1): BalanceDelta[] {
+  if (!s.walletAdjusted || !s.amount || s.fromId === s.toId) return [];
+  if (s.fromId === ME_ID) return [{ code: s.currency, balance: -sign * s.amount, spent: 0 }];
+  if (s.toId === ME_ID) return [{ code: s.currency, balance: sign * s.amount, spent: 0 }];
+  return [];
+}
+
+const DELTA_EPSILON = 1e-9;
+
+/** מאחד שינויים לפי מטבע ומשמיט שינויים אפסיים. */
+export function mergeBalanceDeltas(deltas: BalanceDelta[]): BalanceDelta[] {
+  const byCode = new Map<string, BalanceDelta>();
+  for (const d of deltas) {
+    const cur = byCode.get(d.code) ?? { code: d.code, balance: 0, spent: 0 };
+    byCode.set(d.code, { code: d.code, balance: cur.balance + d.balance, spent: cur.spent + d.spent });
+  }
+  return [...byCode.values()].filter((d) => Math.abs(d.balance) > DELTA_EPSILON || Math.abs(d.spent) > DELTA_EPSILON);
+}
+
+/** עריכה = ביטול ההשפעה הקודמת והחלת החדשה, מאוחדים לשינוי-נטו אחד. */
+export function editBalanceDeltas(previous: BalanceDelta[], next: BalanceDelta[]): BalanceDelta[] {
+  return mergeBalanceDeltas([...previous.map((d) => ({ code: d.code, balance: -d.balance, spent: -d.spent })), ...next]);
+}
+
+/** מחילה שינויים על רשימת-היתרות (בלי לשנות את המקור). מטבע חסר נוסף
+ * לסוף הרשימה; spent לעולם לא יורד מתחת ל-0. */
+export function applyBalanceDeltas(balances: CurrencyBalance[], deltas: BalanceDelta[], date: string): CurrencyBalance[] {
+  const merged = mergeBalanceDeltas(deltas);
+  if (merged.length === 0) return balances;
+  const arr = [...balances];
+  for (const d of merged) {
+    const idx = arr.findIndex((b) => b.code === d.code);
+    if (idx === -1) {
+      arr.push({ code: d.code, balance: d.balance, spent: Math.max(0, d.spent), lastUpdated: date });
+      continue;
+    }
+    const b = arr[idx]!;
+    arr[idx] = { ...b, balance: b.balance + d.balance, spent: Math.max(0, b.spent + d.spent), lastUpdated: date };
+  }
+  return arr;
 }

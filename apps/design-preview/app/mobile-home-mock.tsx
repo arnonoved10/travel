@@ -15,6 +15,7 @@ import { loadBookings, updateBooking, FLIGHT_STATUS_LABEL, type VehicleType, typ
 import { FlagIcon } from "./country-currency-data";
 import { DonutChart } from "./donut-chart";
 import { TripSwitcherPill } from "./trip-switcher";
+import { addDaysISO } from "./trip-stats";
 
 // עוטפת קריאה ל-API חיצוני בכמה ניסיונות עם השהיה עולה — ראו הערה בשימוש
 // למטה. נצפה בפועל מול production: גם Route Handler רגיל (לא רק server
@@ -993,7 +994,7 @@ function FerryCard({ event, demoClock, onOpenDetail }: { event: HomeTimerEvent; 
           </div>
           <div style={{ textAlign: "center", flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: "13px", fontWeight: 800, color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.arrivalPort}</div>
-            <div style={{ fontSize: "11px", color: COLOR.textSecondary, marginTop: "2px" }}>משך: {f.durationMinutes} דק'</div>
+            <div style={{ fontSize: "11px", color: COLOR.textSecondary, marginTop: "2px" }}>משך: {f.durationMinutes} דק&apos;</div>
           </div>
         </div>
 
@@ -1276,6 +1277,7 @@ export function MobileHomeMock() {
     setReadinessTotal(total);
   }
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     loadReadinessItems();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTripInfo]);
@@ -1323,6 +1325,7 @@ export function MobileHomeMock() {
     setRouteStatus({ currentCity, todayActivity, nextTransitionLabel });
   }
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     loadRouteStatus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTripInfo]);
@@ -1431,6 +1434,7 @@ export function MobileHomeMock() {
     }
   }
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     loadRideFlightBookings(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTripInfo]);
@@ -1527,6 +1531,7 @@ export function MobileHomeMock() {
     setHotelNights(nights);
   }
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     loadHotelNights();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTripInfo]);
@@ -1557,6 +1562,7 @@ export function MobileHomeMock() {
   // כמו רוב הטיולים) נשארים תמיד ברשת המלאה כי היא כבר קומפקטית מספיק שם.
   const hotelsShowFullGrid = hotelsExpanded || hotelNights.length <= 14;
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setNightColors(loadJSON(SK_HOME_NIGHT_COLORS, DEFAULT_NIGHT_COLORS));
     setNightColorsLoaded(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1582,8 +1588,10 @@ export function MobileHomeMock() {
     // קטגוריה חדשה (גם ריקה) על-גבי הרשימה הזו לפי דרישה מפורשת.
     if (!walletStore.hydrated) return;
     const cats = Array.from(new Set(walletStore.expenses.map((e) => e.category)));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initialize chart categories once, after the wallet store hydrates
     setChartCategories(cats);
     setChartSelected(new Set(cats));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally once after hydration; re-running on expense changes would reset the user's chart selection
   }, [walletStore.hydrated]);
   function toggleChartCategory(cat: string) {
     setChartSelected((prev) => {
@@ -1613,7 +1621,9 @@ export function MobileHomeMock() {
   const chartData = useMemo(() => {
     if (!walletStore.hydrated) return { segments: [] as { category: string; value: number; color: string }[], total: 0 };
     const todayStr = today();
-    const weekAgoStr = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
+    // חשבון-ימים על התאריך המקומי (today()) — לא Date.now()+toISOString (UTC),
+    // שגם אינו טהור בתוך useMemo וגם הזיז את גבול-השבוע ביום סביב חצות.
+    const weekAgoStr = addDaysISO(todayStr, -6);
     const filtered = walletStore.expenses.filter((e) => {
       if (!chartSelected.has(e.category)) return false;
       if (chartRange === "today") return e.date === todayStr;
@@ -1683,6 +1693,7 @@ export function MobileHomeMock() {
   const [rateBaseLoaded, setRateBaseLoaded] = useState(false);
   const [editingRateBase, setEditingRateBase] = useState(false);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setRateCurrencies(loadJSON(SK_HOME_RATE_CURRENCIES, DEFAULT_RATE_CURRENCIES));
     setRateCurrenciesLoaded(true);
     setRateBaseCurrency(loadJSON(SK_HOME_RATE_BASE_CURRENCY, "THB"));
@@ -1722,6 +1733,7 @@ export function MobileHomeMock() {
   const [isOnline, setIsOnline] = useState(true);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- navigator.onLine is client-only; read after mount (SSR-safe)
     setIsOnline(navigator.onLine);
     function onOnline() {
       setIsOnline(true);
@@ -1756,6 +1768,7 @@ export function MobileHomeMock() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- current time must be read on the client after mount (SSR-safe)
     setNow(new Date());
     setDeviceTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
     const id = setInterval(() => setNow(new Date()), 30_000);

@@ -29,6 +29,7 @@ export default function BookingsListScreen() {
   const [grouped, setGrouped] = useState<Record<BookingCategory, Booking[]>>({ hotel: [], flight: [], transport: [], car: [], attraction: [] });
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setGrouped(bookingsByCategory());
   }, []);
 
@@ -45,7 +46,7 @@ export default function BookingsListScreen() {
       <PillTabs options={TABS} value={tab} onChange={setTab} />
 
       {totalCount === 0 ? (
-        <Card style={{ textAlign: "center", color: COLOR.textSecondary, fontSize: "12.5px" }}>אין עדיין הזמנות · לחצו על "הוספת הזמנה" כדי להתחיל</Card>
+        <Card style={{ textAlign: "center", color: COLOR.textSecondary, fontSize: "12.5px" }}>אין עדיין הזמנות · לחצו על &quot;הוספת הזמנה&quot; כדי להתחיל</Card>
       ) : categories.length === 0 ? (
         <Card style={{ textAlign: "center", color: COLOR.textSecondary, fontSize: "12.5px" }}>אין הזמנות בקטגוריה הזו</Card>
       ) : (

@@ -73,6 +73,7 @@ export default function EmergencyScreen() {
     const manual = loadJSON<string | null>(tripScopedKey(SK.manualCountry, tripId), null);
     // אותו סדר-עדיפויות כמו בארנק (resolveLocalCurrency): בחירה ידנית קודם —
     // בטיול רב-מדינות זו הדרך של המשתמש לומר "אני עכשיו במדינה אחרת".
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     if (manual) setDetected({ code: manual.toUpperCase(), source: "manual" });
     else if (trip?.countryCode) setDetected({ code: trip.countryCode.toUpperCase(), source: "trip" });
     else if (geo) setDetected({ code: geo.toUpperCase(), source: "geo" });

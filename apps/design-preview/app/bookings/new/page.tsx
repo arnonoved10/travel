@@ -74,6 +74,7 @@ function NewBookingForm() {
   // ה-useState למעלה לא יכול "לחכות" לו (רץ פעם אחת בלבד ב-mount), אז
   // מעדכנים ברגע שה-store באמת hydrated, לפני שהמשתמש מספיק לגעת בבחירה.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- default currency is known only after the wallet store hydrates from localStorage
     if (store.hydrated) setHotelCurrency(store.localCurrency.currencyCode);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store.hydrated]);
@@ -86,6 +87,7 @@ function NewBookingForm() {
   // שלא הייתה קיימת לפני התיקון הזה.
   useEffect(() => {
     const needsCheckOut = category === "hotel" || (category === "transport" && isRoundTrip);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- keep check-out valid when check-in/category change; user can still edit it
     if (checkOut && checkOut < checkIn) setCheckOut(needsCheckOut ? addOneDay(checkIn) : "");
     else if (needsCheckOut && !checkOut) setCheckOut(addOneDay(checkIn));
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -19,6 +19,7 @@ export default function PlannerRedirectScreen() {
   useEffect(() => {
     const trip = activeTrip();
     if (trip) router.replace(`/trips/${trip.id}/plan?day=${today()}`);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- activeTrip() reads localStorage; decided after mount (SSR-safe)
     else setChecked(true);
   }, [router]);
 

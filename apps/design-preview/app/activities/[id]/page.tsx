@@ -16,6 +16,7 @@ export default function ActivityDetailsScreen() {
   const [scopedTripId] = useState(() => currentScopeTripId());
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setResult(findActivity(scopedTripId, params.id));
     setTripId(activeTrip()?.id ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps

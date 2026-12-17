@@ -59,7 +59,6 @@ function ConvertForm() {
     if (store.hydrated && !isEditMode && !toTouched.current && store.localCurrency.currencyCode !== from) {
       setTo(store.localCurrency.currencyCode);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store.hydrated, store.localCurrency.currencyCode, isEditMode, from]);
 
   const marketRate = store.hydrated ? store.convertAmount(1, from, to) : null;

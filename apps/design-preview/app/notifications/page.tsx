@@ -194,6 +194,7 @@ export default function NotificationsScreen() {
     // מנקים מזהים של תזכורות שכבר לא קיימות (עבר זמנן / נמחקו) — כדי שהרשימה לא תגדל לעד.
     const pruned = stored.filter((id) => ids.has(id));
     if (pruned.length !== stored.length) saveJSON(SK_DISMISSED, pruned);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setReminders(list);
     setDismissed(pruned);
     setHasActiveTrip(!!activeTrip());

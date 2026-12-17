@@ -38,6 +38,7 @@ function AddActivityForm() {
     if (!editId) return;
     const found = findActivity(params.id, editId);
     if (!found) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time prefill of the edit form from localStorage after mount
     setTitle(found.activity.title);
     setCategory(found.activity.category);
     setTime(found.activity.time);

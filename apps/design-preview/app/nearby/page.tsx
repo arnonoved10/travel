@@ -63,6 +63,8 @@ type Status =
   | { kind: "ready"; origin: LatLon; places: ShownPlace[] }
   | { kind: "error"; origin: LatLon };
 
+// מערך-ריק יציב (לא [] חדש בכל רינדור) — כדי שה-useMemo שתלוי ב-places לא יחושב מחדש סתם.
+const NO_PLACES: ShownPlace[] = [];
 type Filter = "all" | PlaceCategory;
 
 function directionsUrl(from: LatLon, to: LatLon): string {
@@ -117,6 +119,7 @@ export default function NearbyScreen() {
   }, [fetchPlaces]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- start geolocation on mount (external browser API)
     locate();
   }, [locate]);
 
@@ -124,12 +127,13 @@ export default function NearbyScreen() {
   const isBusy = status.kind === "locating" || status.kind === "loading";
   useEffect(() => {
     if (!isBusy) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the elapsed counter when a new busy phase starts
     setElapsed(0);
     const t = setInterval(() => setElapsed((s) => s + 1), 1000);
     return () => clearInterval(t);
   }, [isBusy, status.kind]);
 
-  const places = status.kind === "ready" ? status.places : [];
+  const places = status.kind === "ready" ? status.places : NO_PLACES;
   const filterOptions = useMemo(() => {
     const counts = new Map<PlaceCategory, number>();
     for (const p of places) counts.set(p.category, (counts.get(p.category) ?? 0) + 1);

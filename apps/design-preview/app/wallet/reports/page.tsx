@@ -24,6 +24,7 @@ export default function ReportsScreen() {
   const [trip, setTrip] = useState<DemoTrip | null>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- activeTrip() reads localStorage; read after mount for SSR-safe hydration
     setTrip(activeTrip());
   }, []);
 
@@ -169,6 +170,7 @@ function BudgetCard({ store, totalSpent }: { store: ReturnType<typeof useWalletS
   // האמיתי הנוכחי.
   useEffect(() => {
     if (editing || store.budget == null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the form from the stored budget when entering edit mode or after it changes
       setAmount(store.budget ? String(store.budget.amount) : "");
       setCurrency(store.budget?.currency ?? store.baseCurrency);
     }

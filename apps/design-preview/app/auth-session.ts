@@ -46,6 +46,7 @@ export function useCurrentUser(): CurrentUser | null {
       });
       unsubscribe = () => data.subscription.unsubscribe();
     } catch {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- sync fallback when the Supabase client can't be created (external auth system)
       if (isActive) setUser(null);
     }
 

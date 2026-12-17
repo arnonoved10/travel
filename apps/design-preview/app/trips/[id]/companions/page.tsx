@@ -22,6 +22,11 @@ import {
   saveSettlements,
   nextId,
   today,
+  applyBalanceDeltas,
+  editBalanceDeltas,
+  settlementBalanceDeltas,
+  type BalanceDelta,
+  type CurrencyBalance,
   type Companion,
   type Expense,
   type Settlement,
@@ -36,7 +41,7 @@ import { ME_ID, computeBalances, suggestTransfers, isSharedExpense, hasInvalidSp
  */
 
 type CompanionDraft = { id?: string; name: string; phone: string; email: string; color: string };
-type SettlementDraft = { id?: string; fromId: string; toId: string; amount: string; date: string; note: string };
+type SettlementDraft = { id?: string; fromId: string; toId: string; amount: string; date: string; note: string; adjustWallet: boolean };
 
 export default function TripCompanionsScreen() {
   const router = useRouter();
@@ -154,11 +159,20 @@ export default function TripCompanionsScreen() {
   // ---------- החזרים ----------
   function openSettle(t: Transfer) {
     setFormError(null);
-    setSettlementDraft({ fromId: t.fromId, toId: t.toId, amount: String(t.amount), date: today(), note: "" });
+    setSettlementDraft({ fromId: t.fromId, toId: t.toId, amount: String(t.amount), date: today(), note: "", adjustWallet: true });
   }
   function openEditSettlement(s: Settlement) {
     setFormError(null);
-    setSettlementDraft({ id: s.id, fromId: s.fromId, toId: s.toId, amount: String(s.amount), date: s.date, note: s.note ?? "" });
+    // החזר ישן שנרשם לפני האפשרות — לא עדכן את הארנק, וברירת-המחדל בעריכה
+    // משקפת את מה שקרה בפועל (לא מפעילה השפעה רטרואקטיבית בשקט).
+    setSettlementDraft({ id: s.id, fromId: s.fromId, toId: s.toId, amount: String(s.amount), date: s.date, note: s.note ?? "", adjustWallet: s.walletAdjusted ?? false });
+  }
+  /** מעדכן את יתרות-הארנק של הטיול הזה ישירות באחסון (המסך הזה אינו מחזיק
+   * את useWalletStore) — אותו מפתח שהארנק קורא ממנו בעלייה. */
+  function applyWalletDeltas(deltas: BalanceDelta[]) {
+    if (deltas.length === 0) return;
+    const key = tripScopedKey(SK.balances, tripId);
+    saveJSON(key, applyBalanceDeltas(loadJSON<CurrencyBalance[]>(key, []), deltas, today()));
   }
   function saveSettlementDraft() {
     if (!settlementDraft) return;
@@ -175,17 +189,21 @@ export default function TripCompanionsScreen() {
       currency: existing?.currency ?? baseCurrency,
       date: settlementDraft.date || today(),
       note: settlementDraft.note.trim() || undefined,
+      walletAdjusted: (settlementDraft.fromId === ME_ID || settlementDraft.toId === ME_ID) && settlementDraft.adjustWallet ? true : undefined,
     };
     const next = existing ? settlements.map((s) => (s.id === record.id ? record : s)) : [record, ...settlements];
     setSettlements(next);
     saveSettlements(tripId, next);
+    applyWalletDeltas(editBalanceDeltas(existing ? settlementBalanceDeltas(existing) : [], settlementBalanceDeltas(record)));
     setSettlementDraft(null);
   }
   function deleteSettlement(id: string) {
-    if (!confirm("למחוק את רישום ההחזר? היתרות יחושבו מחדש בלעדיו.")) return;
+    const existing = settlements.find((s) => s.id === id);
+    if (!confirm(existing?.walletAdjusted ? "למחוק את רישום ההחזר? היתרות יחושבו מחדש בלעדיו, ויתרת המזומן בארנק תוחזר בהתאם." : "למחוק את רישום ההחזר? היתרות יחושבו מחדש בלעדיו.")) return;
     const next = settlements.filter((s) => s.id !== id);
     setSettlements(next);
     saveSettlements(tripId, next);
+    if (existing) applyWalletDeltas(settlementBalanceDeltas(existing, -1));
     setSettlementDraft(null);
   }
 
@@ -464,6 +482,22 @@ export default function TripCompanionsScreen() {
             <Field label="הערה (אופציונלי)">
               <textarea value={settlementDraft.note} onChange={(e) => setSettlementDraft({ ...settlementDraft, note: e.target.value })} placeholder="למשל: העברה בביט" style={textareaStyle} />
             </Field>
+            {settlementDraft.fromId === ME_ID || settlementDraft.toId === ME_ID ? (
+              <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: SPACE.sm, cursor: "pointer", minHeight: "44px" }}>
+                <span style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                  <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary }}>עדכן את יתרת המזומן בארנק</span>
+                  <span style={{ fontSize: "11px", color: COLOR.textSecondary }}>
+                    {settlementDraft.fromId === ME_ID ? "הסכום ירד" : "הסכום יתווסף"} {settlementDraft.fromId === ME_ID ? "מיתרת" : "ליתרת"} {settlementDraftCurrency} בארנק הטיול
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={settlementDraft.adjustWallet}
+                  onChange={(e) => setSettlementDraft({ ...settlementDraft, adjustWallet: e.target.checked })}
+                  style={{ width: "20px", height: "20px", accentColor: COLOR.primary, flexShrink: 0 }}
+                />
+              </label>
+            ) : null}
             {formError ? <div role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>{formError}</div> : null}
             <PrimaryButton onClick={saveSettlementDraft}>{settlementDraft.id ? "שמירת שינויים" : "רישום ההחזר"}</PrimaryButton>
             {settlementDraft.id ? <DangerButton onClick={() => deleteSettlement(settlementDraft.id!)}>מחיקת ההחזר</DangerButton> : null}

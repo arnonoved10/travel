@@ -33,6 +33,7 @@ export function TripSwitcherPill({
   const [current, setCurrent] = useState<DemoTrip | null | undefined>(undefined);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setTrips(allTrips());
     setCurrent(activeTrip());
   }, []);
@@ -49,7 +50,7 @@ export function TripSwitcherPill({
       return;
     }
     setActiveTrip(id);
-    window.location.href = window.location.pathname;
+    window.location.assign(window.location.pathname);
   }
 
   if (current === undefined) return null;

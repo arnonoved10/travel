@@ -13,6 +13,7 @@ export function useStoredImage(id: string | null | undefined): string | null {
 
   useEffect(() => {
     if (!id) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset when there is no image id; otherwise loads from IndexedDB (external)
       setUrl(null);
       return;
     }

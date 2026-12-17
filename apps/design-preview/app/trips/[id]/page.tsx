@@ -28,6 +28,7 @@ export default function TripOverviewScreen() {
   const store = useWalletStore();
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setTrip(findAnyTrip(params.id));
     setStops(loadStops(params.id));
     setActivityCount(countActivities(params.id));

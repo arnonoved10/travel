@@ -27,10 +27,15 @@ import {
   defaultCurrencyPriority,
   tripScopedKey,
   notifyStorageFailure,
+  applyBalanceDeltas,
+  editBalanceDeltas,
+  expenseBalanceDeltas,
+  depositBalanceDeltas,
+  conversionBalanceDeltas,
+  type BalanceDelta,
 } from "./wallet-data";
 import { currentScopeTripId, activeTrip } from "./trips-data";
 import { putImage, deleteImage } from "./image-store";
-import { isPaidByMe as paidByMe } from "./split-logic";
 
 // הוצאה ששילם שותף (לא אני) לא יוצאת מהארנק/מהכרטיס שלי — החוב כלפיו
 // מחושב במסך "שותפים וחלוקת הוצאות", לא ביתרות.
@@ -90,6 +95,7 @@ export function useWalletStore() {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from localStorage after mount; reading it during render breaks SSR hydration
     setBalances(loadJSON(tripScopedKey(SK.balances, tripId), INITIAL_BALANCES));
     setExpenses(loadJSON(tripScopedKey(SK.expenses, tripId), INITIAL_EXPENSES));
     setCards(loadJSON(tripScopedKey(SK.cards, tripId), INITIAL_CARDS));
@@ -171,6 +177,7 @@ export function useWalletStore() {
   useEffect(() => {
     if (!hydrated) return;
     const baseline = defaultCurrencyPriority(localCurrency.currencyCode);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- baseline currencies depend on localCurrency, known only after hydration
     setBalances((prev) => {
       const missing = baseline.filter((code) => !prev.some((b) => b.code === code));
       if (missing.length === 0) return prev;
@@ -190,6 +197,11 @@ export function useWalletStore() {
   }
   function balanceOf(code: string) {
     return balances.find((b) => b.code === code) ?? { code, balance: 0, spent: 0, lastUpdated: today() };
+  }
+  /** מחילה שינויי-יתרה מחושבים (ר' expenseBalanceDeltas ודומיה ב-wallet-data.ts). */
+  function applyDeltas(deltas: BalanceDelta[]) {
+    if (deltas.length === 0) return;
+    setBalances((prev) => applyBalanceDeltas(prev, deltas, today()));
   }
   function adjustBalance(code: string, delta: number, alsoSpent = 0) {
     setBalances((prev) => {
@@ -278,8 +290,7 @@ export function useWalletStore() {
       return false;
     }
     const marketRate = convertAmount(1, fromCcy, toCcy);
-    adjustBalance(fromCcy, -fromAmount);
-    adjustBalance(toCcy, toAmount);
+    applyDeltas(conversionBalanceDeltas({ fromCurrency: fromCcy, fromAmount, toCurrency: toCcy, toAmount }));
     setConversions((prev) => [
       { id: nextId("cnv"), fromCurrency: fromCcy, fromAmount, toCurrency: toCcy, toAmount, fee: fee || undefined, location: location || undefined, dateTime, effectiveRate: toAmount / fromAmount, marketRateAtTime: marketRate ?? undefined },
       ...prev,
@@ -292,19 +303,16 @@ export function useWalletStore() {
   function updateConversion(id: string, fromCcy: string, fromAmount: number, toCcy: string, toAmount: number, fee: number, location: string, dateTime: string): boolean {
     const existing = conversions.find((c) => c.id === id);
     if (!existing) return false;
-    adjustBalance(existing.fromCurrency, existing.fromAmount);
-    adjustBalance(existing.toCurrency, -existing.toAmount);
-    const bal = balanceOf(fromCcy);
-    const availableBalance = fromCcy === existing.fromCurrency ? bal.balance + existing.fromAmount : bal.balance;
+    // היתרה הזמינה במטבע-המקור אחרי ביטול ההמרה הישנה (כולל מקרה שבו
+    // מטבע-המקור החדש הוא מטבע-היעד של הרשומה הישנה).
+    const reversed = conversionBalanceDeltas(existing, -1);
+    const availableBalance = balanceOf(fromCcy).balance + (reversed.find((d) => d.code === fromCcy)?.balance ?? 0);
     if (fromAmount > availableBalance) {
-      adjustBalance(existing.fromCurrency, -existing.fromAmount);
-      adjustBalance(existing.toCurrency, existing.toAmount);
       showToast("היתרה במטבע המקור אינה מספיקה — העדכון בוטל");
       return false;
     }
     const marketRate = convertAmount(1, fromCcy, toCcy);
-    adjustBalance(fromCcy, -fromAmount);
-    adjustBalance(toCcy, toAmount);
+    applyDeltas(editBalanceDeltas(conversionBalanceDeltas(existing), conversionBalanceDeltas({ fromCurrency: fromCcy, fromAmount, toCurrency: toCcy, toAmount })));
     setConversions((prev) =>
       prev.map((c) =>
         c.id === id
@@ -321,8 +329,7 @@ export function useWalletStore() {
     const record = conversions[idx]!;
     pendingDeleteConversion.current = { record, index: idx };
     setConversions((prev) => prev.filter((c) => c.id !== id));
-    adjustBalance(record.fromCurrency, record.fromAmount);
-    adjustBalance(record.toCurrency, -record.toAmount);
+    applyDeltas(conversionBalanceDeltas(record, -1));
     showToast(`ההמרה ל-${currencyMeta(record.toCurrency).name} נמחקה`, "בטל", () => {
       const pending = pendingDeleteConversion.current;
       if (!pending) return;
@@ -331,8 +338,7 @@ export function useWalletStore() {
         arr.splice(pending.index, 0, pending.record);
         return arr;
       });
-      adjustBalance(pending.record.fromCurrency, -pending.record.fromAmount);
-      adjustBalance(pending.record.toCurrency, pending.record.toAmount);
+      applyDeltas(conversionBalanceDeltas(pending.record));
       setToast(null);
     });
   }
@@ -359,41 +365,23 @@ export function useWalletStore() {
       // שדות-חלוקה: טופס-ההוצאה מעביר אותם תמיד במפורש (undefined = הוסרו),
       // וסנכרון-מלון (bookings-data.ts) לא מעביר אותם כלל — ולכן נשמרים.
       setExpenses((prev) => prev.map((e) => (e.id === existingId ? { ...e, ...patch, receiptId } : e)));
-      // עריכה לא מתקנת יתרות לפי שינוי-סכום (התנהגות קיימת) — אבל מעבר בין
-      // "אני שילמתי" ל"שותף שילם" כן משנה אם הכסף יצא מהארנק שלי בכלל.
-      const merged = previous ? { ...previous, ...patch } : null;
-      if (previous && merged && paidByMe(previous) !== paidByMe(merged)) applyExpenseWalletEffect(paidByMe(merged) ? merged : previous, paidByMe(merged) ? 1 : -1);
+      // עריכה = ביטול ההשפעה הישנה על היתרות והחלת החדשה — לכל שדה שמשפיע
+      // (סכום, מטבע, אמצעי-תשלום, מי שילם). כרטיס-אשראי מחושב מההוצאות
+      // עצמן (cardId), ולכן מתעדכן מאליו.
+      if (previous) applyDeltas(editBalanceDeltas(expenseBalanceDeltas(previous), expenseBalanceDeltas({ ...previous, ...patch })));
     } else {
       const expense: Expense = { id: nextId("tx"), ...patch, receiptId };
       setExpenses((prev) => [expense, ...prev]);
-      if (paidByMe(patch)) applyExpenseWalletEffect(patch, 1);
+      applyDeltas(expenseBalanceDeltas(patch));
     }
     showToast(existingId ? "ההוצאה עודכנה" : "ההוצאה נוספה");
-  }
-  /** sign=1: ההוצאה יורדת מהארנק (מזומן) / נספרת על הכרטיס (אשראי);
-   * sign=-1: ביטול אותה השפעה בדיוק. */
-  function applyExpenseWalletEffect(e: Pick<Expense, "currency" | "amount" | "paymentMethod">, sign: 1 | -1) {
-    if (e.paymentMethod !== "credit") {
-      adjustBalance(e.currency, -sign * e.amount, sign * e.amount);
-      return;
-    }
-    setBalances((prev) => {
-      const idx = prev.findIndex((b) => b.code === e.currency);
-      if (idx === -1) return sign > 0 ? [...prev, { code: e.currency, balance: 0, spent: e.amount, lastUpdated: today() }] : prev;
-      const arr = [...prev];
-      arr[idx] = { ...arr[idx]!, spent: Math.max(0, arr[idx]!.spent + sign * e.amount), lastUpdated: today() };
-      return arr;
-    });
   }
   function deleteExpense(id: string) {
     const idx = expenses.findIndex((e) => e.id === id);
     const tx = expenses[idx]!;
     pendingDeleteExpense.current = { tx, index: idx };
     setExpenses((prev) => prev.filter((e) => e.id !== id));
-    if (paidByMe(tx)) {
-      if (tx.paymentMethod !== "credit") adjustBalance(tx.currency, tx.amount, -tx.amount);
-      else setBalances((prev) => prev.map((b) => (b.code === tx.currency ? { ...b, spent: Math.max(0, b.spent - tx.amount) } : b)));
-    }
+    applyDeltas(expenseBalanceDeltas(tx, -1));
     showToast(`"${tx.title}" נמחקה`, "בטל", () => {
       const pending = pendingDeleteExpense.current;
       if (!pending) return;
@@ -402,10 +390,7 @@ export function useWalletStore() {
         arr.splice(pending.index, 0, pending.tx);
         return arr;
       });
-      if (paidByMe(pending.tx)) {
-        if (pending.tx.paymentMethod !== "credit") adjustBalance(pending.tx.currency, -pending.tx.amount, pending.tx.amount);
-        else setBalances((prev) => prev.map((b) => (b.code === pending.tx.currency ? { ...b, spent: b.spent + pending.tx.amount } : b)));
-      }
+      applyDeltas(expenseBalanceDeltas(pending.tx));
       pendingDeleteExpense.current = null; // מסמן "הביטול קרה בפועל" עבור הבדיקה המושהית למטה
       setToast(null);
     });
@@ -427,26 +412,25 @@ export function useWalletStore() {
   function addDeposit(patch: Omit<Deposit, "id" | "status" | "returnedDate">) {
     const deposit: Deposit = { id: nextId("dep"), ...patch, status: "pending" };
     setDeposits((prev) => [deposit, ...prev]);
-    if (patch.paymentMethod !== "credit") {
-      adjustBalance(patch.currency, -patch.amount);
-    } else {
-      setBalances((prev) => {
-        const idx = prev.findIndex((b) => b.code === patch.currency);
-        if (idx === -1) return [...prev, { code: patch.currency, balance: 0, spent: patch.amount, lastUpdated: today() }];
-        const arr = [...prev];
-        arr[idx] = { ...arr[idx]!, spent: arr[idx]!.spent + patch.amount, lastUpdated: today() };
-        return arr;
-      });
-    }
+    applyDeltas(depositBalanceDeltas(deposit));
     showToast(`פיקדון "${patch.title}" נרשם — ${formatMoney(patch.amount, patch.currency)}`);
     return deposit;
+  }
+  /** עריכת פיקדון קיים — שומרת על המזהה והסטטוס (גם "הוחזר"), ומתקנת את
+   * היתרות לפי ההפרש בין ההשפעה הישנה לחדשה (סכום/מטבע/אמצעי-תשלום). */
+  function updateDeposit(id: string, patch: Omit<Deposit, "id" | "status" | "returnedDate">) {
+    const existing = deposits.find((d) => d.id === id);
+    if (!existing) return;
+    const updated: Deposit = { ...existing, ...patch, id, status: existing.status, returnedDate: existing.returnedDate };
+    setDeposits((prev) => prev.map((d) => (d.id === id ? updated : d)));
+    applyDeltas(editBalanceDeltas(depositBalanceDeltas(existing), depositBalanceDeltas(updated)));
+    showToast(`הפיקדון "${updated.title}" עודכן`);
   }
   function markDepositReturned(id: string) {
     const deposit = deposits.find((d) => d.id === id);
     if (!deposit || deposit.status === "returned") return;
     setDeposits((prev) => prev.map((d) => (d.id === id ? { ...d, status: "returned", returnedDate: today() } : d)));
-    if (deposit.paymentMethod !== "credit") adjustBalance(deposit.currency, deposit.amount);
-    else setBalances((prev) => prev.map((b) => (b.code === deposit.currency ? { ...b, spent: Math.max(0, b.spent - deposit.amount) } : b)));
+    applyDeltas(depositBalanceDeltas(deposit, -1));
     showToast(`הפיקדון "${deposit.title}" סומן כהוחזר`);
   }
   function deleteDeposit(id: string) {
@@ -457,10 +441,7 @@ export function useWalletStore() {
     setDeposits((prev) => prev.filter((d) => d.id !== id));
     // רק אם הפיקדון עדיין "תקוע" (pending) יש להחזיר את ההשפעה על הארנק —
     // אם כבר סומן כהוחזר, ההשפעה כבר בוטלה קודם ואין מה להפוך שוב.
-    if (deposit.status === "pending") {
-      if (deposit.paymentMethod !== "credit") adjustBalance(deposit.currency, deposit.amount);
-      else setBalances((prev) => prev.map((b) => (b.code === deposit.currency ? { ...b, spent: Math.max(0, b.spent - deposit.amount) } : b)));
-    }
+    applyDeltas(depositBalanceDeltas(deposit, -1));
     showToast(`הפיקדון "${deposit.title}" נמחק`, "בטל", () => {
       const pending = pendingDeleteDeposit.current;
       if (!pending) return;
@@ -469,10 +450,7 @@ export function useWalletStore() {
         arr.splice(pending.index, 0, pending.deposit);
         return arr;
       });
-      if (pending.deposit.status === "pending") {
-        if (pending.deposit.paymentMethod !== "credit") adjustBalance(pending.deposit.currency, -pending.deposit.amount);
-        else setBalances((prev) => prev.map((b) => (b.code === pending.deposit.currency ? { ...b, spent: b.spent + pending.deposit.amount } : b)));
-      }
+      applyDeltas(depositBalanceDeltas(pending.deposit));
       setToast(null);
     });
   }
@@ -556,6 +534,7 @@ export function useWalletStore() {
     saveExpense,
     deleteExpense,
     addDeposit,
+    updateDeposit,
     markDepositReturned,
     deleteDeposit,
     saveCard,

@@ -51,7 +51,6 @@ function NewDepositForm() {
     if (store.hydrated && !isEditMode && !currencyTouched.current) {
       setCurrency(store.localCurrency.currencyCode);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store.hydrated, store.localCurrency.currencyCode, isEditMode]);
 
   useEffect(() => {
@@ -67,16 +66,12 @@ function NewDepositForm() {
       setExpectedReturnTime(editing.expectedReturnTime ?? "");
       setNotes(editing.notes ?? "");
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
 
-  useEffect(() => {
-    if (method === "credit" && !cardId && store.cards.length > 0) {
-      setCardId(store.cards.find((c) => c.isPrimary)?.id ?? store.cards[0]!.id);
-    }
-    if (method !== "credit") setCardId(undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [method, store.cards.length]);
+  // ברירת-מחדל לכרטיס: הכרטיס הראשי (אם קיים) כשמשלמים באשראי ולא נבחר
+  // כרטיס במפורש — נגזר בזמן-רינדור (במקום effect שמסנכרן state), ותמיד
+  // undefined כשאמצעי-התשלום אינו אשראי.
+  const selectedCardId = method === "credit" ? cardId ?? store.cards.find((c) => c.isPrimary)?.id ?? store.cards[0]?.id : undefined;
 
   if (!store.hydrated) return null;
   if (isEditMode && !editing) return null;
@@ -90,7 +85,7 @@ function NewDepositForm() {
       currency,
       amount: Number(amount),
       paymentMethod: method,
-      cardId,
+      cardId: selectedCardId,
       bookingId: editing?.bookingId ?? bookingId,
       dateGiven,
       expectedReturnDate: expectedReturnDate || undefined,
@@ -98,8 +93,9 @@ function NewDepositForm() {
       notes: notes || undefined,
     };
     if (isEditMode && editing) {
-      store.deleteDeposit(editing.id);
-      store.addDeposit(patch);
+      // עדכון במקום (לא מחיקה+יצירה) — שומר מזהה וסטטוס "הוחזר", ומתקן
+      // יתרות רק לפי ההפרש.
+      store.updateDeposit(editing.id, patch);
     } else {
       store.addDeposit(patch);
     }
@@ -157,9 +153,9 @@ function NewDepositForm() {
                     flexShrink: 0,
                     padding: "9px 14px",
                     borderRadius: "12px",
-                    background: cardId === c.id ? `${COLOR.primary}22` : COLOR.card,
-                    border: `1px solid ${cardId === c.id ? COLOR.primary : COLOR.border}`,
-                    color: cardId === c.id ? COLOR.primaryLight : COLOR.textSecondary,
+                    background: selectedCardId === c.id ? `${COLOR.primary}22` : COLOR.card,
+                    border: `1px solid ${selectedCardId === c.id ? COLOR.primary : COLOR.border}`,
+                    color: selectedCardId === c.id ? COLOR.primaryLight : COLOR.textSecondary,
                     fontSize: "12.5px",
                     fontWeight: 700,
                     cursor: "pointer",
