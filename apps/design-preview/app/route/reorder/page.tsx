@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ScreenShell, ScreenHeader, Card, PrimaryButton, SecondaryButton, COLOR, SPACE } from "../../design-system";
 import { FlagIcon } from "../../country-currency-data";
-import { loadStops, saveStops, DEFAULT_STOPS, type TripStop } from "../../trip-content";
+import { loadStops, saveStops, type TripStop } from "../../trip-content";
 import { currentScopeTripId } from "../../trips-data";
 
 /**
@@ -15,17 +15,23 @@ import { currentScopeTripId } from "../../trips-data";
 export default function ReorderStopsScreen() {
   const router = useRouter();
   const [stops, setStops] = useState<TripStop[]>([]);
+  // הסדר שהיה כשנכנסו למסך — "איפוס" חוזר אליו. (באג קודם: האיפוס החליף
+  // את הרשימה ברשימה ריקה, ושמירה אחריו מחקה את כל תחנות הטיול.)
+  const [originalStops, setOriginalStops] = useState<TripStop[]>([]);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [tripId] = useState(() => currentScopeTripId());
 
   useEffect(() => {
+    const loaded = loadStops(tripId);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
-    setStops(loadStops(tripId));
+    setStops(loaded);
+    setOriginalStops(loaded);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function move(from: number, to: number) {
     setStops((prev) => {
+      if (to < 0 || to >= prev.length) return prev;
       const arr = [...prev];
       const [item] = arr.splice(from, 1);
       arr.splice(to, 0, item!);
@@ -40,7 +46,7 @@ export default function ReorderStopsScreen() {
 
   return (
     <ScreenShell>
-      <ScreenHeader title="שינוי סדר היעדים" subtitle="גרור כדי לשנות את הסדר" />
+      <ScreenHeader title="שינוי סדר היעדים" subtitle="גררו או השתמשו בחיצים כדי לשנות את הסדר" />
 
       <div style={{ display: "flex", flexDirection: "column", gap: SPACE.sm }}>
         {stops.map((stop, i) => (
@@ -68,6 +74,11 @@ export default function ReorderStopsScreen() {
                   {fmt(stop.startDate)} - {fmt(stop.endDate)}
                 </div>
               </div>
+              {/* חיצים — גרירה (HTML5) לא עובדת במסכי מגע, אז זו הדרך בטלפון. */}
+              <div style={{ display: "flex", flexDirection: "column", flexShrink: 0 }}>
+                <button type="button" disabled={i === 0} aria-label={`הזזת ${stop.city} למעלה`} onClick={() => move(i, i - 1)} style={arrowButtonStyle(i === 0)}>▲</button>
+                <button type="button" disabled={i === stops.length - 1} aria-label={`הזזת ${stop.city} למטה`} onClick={() => move(i, i + 1)} style={arrowButtonStyle(i === stops.length - 1)}>▼</button>
+              </div>
             </div>
           </Card>
         ))}
@@ -75,10 +86,14 @@ export default function ReorderStopsScreen() {
 
       <div style={{ display: "flex", flexDirection: "column", gap: SPACE.sm }}>
         <PrimaryButton onClick={handleSave}>שמור סדר חדש</PrimaryButton>
-        <SecondaryButton onClick={() => setStops(DEFAULT_STOPS)}>איפוס לסדר המקורי</SecondaryButton>
+        <SecondaryButton onClick={() => setStops(originalStops)}>איפוס לסדר המקורי</SecondaryButton>
       </div>
     </ScreenShell>
   );
+}
+
+function arrowButtonStyle(disabled: boolean): React.CSSProperties {
+  return { minWidth: 32, minHeight: 32, padding: 0, background: "none", border: "none", fontSize: "12px", color: COLOR.textPrimary, opacity: disabled ? 0.3 : 1, cursor: disabled ? "default" : "pointer" };
 }
 
 function fmt(iso: string) {

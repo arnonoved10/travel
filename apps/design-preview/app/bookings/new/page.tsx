@@ -253,7 +253,7 @@ function NewBookingForm() {
             <div style={{ width: "120px", flexShrink: 0 }}>
               <CurrencyPickerButton selectedCode={hotelCurrency} onSelect={setHotelCurrency} priorityCodes={defaultCurrencyPriority(store.hydrated ? store.localCurrency.currencyCode : undefined)} />
             </div>
-            <input type="number" value={hotelAmount} onChange={(e) => setHotelAmount(e.target.value)} onFocus={(e) => e.target.select()} placeholder="סכום" style={{ ...inputStyle, flex: 1, textAlign: "left" }} />
+            <input type="number" aria-label="מחיר המלון" value={hotelAmount} onChange={(e) => setHotelAmount(e.target.value)} onFocus={(e) => e.target.select()} placeholder="סכום" style={{ ...inputStyle, flex: 1, textAlign: "left" }} />
           </div>
           <div style={{ display: "flex", gap: SPACE.sm, marginTop: SPACE.sm }}>
             <button

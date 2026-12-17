@@ -2,7 +2,17 @@
 // חבילת גלישה): כל מסך שכבר נפתח פעם אחת נשמר, וכל הנתונים של המשתמש ממילא
 // נמצאים במכשיר (localStorage/IndexedDB).
 // לעולם לא נוגע בבקשות שאינן GET (Server Actions הם POST) ולא בבקשות לדומיין אחר.
-const CACHE_NAME = "design-preview-shell-v4";
+const CACHE_NAME = "design-preview-shell-v5";
+
+/** דף שמוצג כשאין אינטרנט והמסך המבוקש עוד לא נשמר במכשיר — במקום להציג
+ * את דף הבית תחת כתובת של מסך אחר (מטעה), מסבירים ומציעים לחזור לבית. */
+const OFFLINE_PAGE = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>אין חיבור לאינטרנט</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#020D1F;color:#F8FAFC;font-family:system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}
+.c{max-width:340px}h1{font-size:20px;margin:0 0 10px}p{font-size:14px;color:#94A3B8;line-height:1.6;margin:0 0 20px}
+a,button{display:inline-block;min-height:44px;padding:12px 20px;border-radius:12px;font-size:15px;font-weight:700;text-decoration:none;border:none;cursor:pointer;margin:4px}
+a{background:#7C3AED;color:#fff}button{background:transparent;color:#A855F7;border:1px solid #7C3AED}</style></head>
+<body><div class="c"><h1>אין חיבור לאינטרנט</h1><p>המסך הזה עוד לא נשמר במכשיר, ולכן אי אפשר לפתוח אותו בלי אינטרנט. מסכים שכבר פתחת נפתחים גם בלי חיבור, וכל הנתונים שלך שמורים במכשיר.</p>
+<a href="/">חזרה לדף הבית</a><button type="button" onclick="location.reload()">לנסות שוב</button></div></body></html>`;
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -24,7 +34,7 @@ function isCacheable(response) {
 }
 
 /** רשת קודם; בהצלחה — שומרים עותק. בלי רשת — מה שנשמר. */
-function networkFirst(request, fallbackUrl) {
+function networkFirst(request, offlineHtml) {
   return fetch(request)
     .then((response) => {
       if (isCacheable(response)) {
@@ -36,11 +46,12 @@ function networkFirst(request, fallbackUrl) {
       return response;
     })
     .catch(() =>
-      caches.match(request).then((cached) => cached ?? (fallbackUrl ? caches.match(fallbackUrl) : undefined)).then(
-        (cached) => cached ?? new Response("אין חיבור לאינטרנט, והמסך הזה עוד לא נשמר במכשיר.", {
-          status: 503,
-          headers: { "Content-Type": "text/plain; charset=utf-8" },
-        }),
+      caches.match(request).then(
+        (cached) =>
+          cached ??
+          (offlineHtml
+            ? new Response(OFFLINE_PAGE, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } })
+            : new Response("אין חיבור לאינטרנט, והמסך הזה עוד לא נשמר במכשיר.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } })),
       ),
     );
 }
@@ -71,7 +82,7 @@ self.addEventListener("fetch", (event) => {
 
   // טעינת דף מלאה.
   if (request.mode === "navigate") {
-    event.respondWith(networkFirst(request, "/"));
+    event.respondWith(networkFirst(request, true));
     return;
   }
 

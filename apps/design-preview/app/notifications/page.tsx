@@ -24,7 +24,7 @@ function ReminderCard({ r, onDismiss }: { r: Reminder; onDismiss: () => void }) 
         <span style={{ display: "block", fontSize: "11.5px", color: COLOR.textSecondary, marginTop: "2px" }}>{r.body}</span>
         <span style={{ display: "block", fontSize: "11.5px", fontWeight: 700, color: COLOR.primaryLight, marginTop: SPACE.xs }}>{r.actionLabel} ←</span>
       </Link>
-      <button type="button" aria-label={`הסתר את התזכורת: ${r.title}`} onClick={onDismiss} style={{ background: "transparent", border: "none", padding: 6, margin: -4, cursor: "pointer", display: "flex", flexShrink: 0 }}>
+      <button type="button" aria-label={`הסתר את התזכורת: ${r.title}`} onClick={onDismiss} style={{ background: "transparent", border: "none", padding: 6, margin: -4, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", minWidth: 32, minHeight: 32, flexShrink: 0 }}>
         <CloseIcon size={14} color={COLOR.textSecondary} />
       </button>
     </li>

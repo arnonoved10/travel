@@ -13,6 +13,7 @@ import { useWalletStore } from "../../wallet-store";
 import { formatMoney, today } from "../../wallet-data";
 import { shareOrCopy, buildTripShareText, type ShareOutcome } from "../../share-link";
 import { ShareFeedback } from "../../share-feedback";
+import { ShareTripLinkSheet } from "../../cloud-sync/share-trip-sheet";
 
 export default function TripOverviewScreen() {
   const router = useRouter();
@@ -23,6 +24,7 @@ export default function TripOverviewScreen() {
   const [editingDates, setEditingDates] = useState(false);
   const [editingDetails, setEditingDetails] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
+  const [sharingLink, setSharingLink] = useState(false);
   const [shareOutcome, setShareOutcome] = useState<ShareOutcome | null>(null);
   const [shareText, setShareText] = useState("");
   // תמיד נקרא (חוקי-Hooks), גם אם הטיול הזה אינו הפעיל — אבל מה שהוא
@@ -162,7 +164,8 @@ export default function TripOverviewScreen() {
         <div style={{ fontSize: "14px", fontWeight: 700, color: COLOR.textPrimary, marginBottom: SPACE.xs }}>כלים לטיול</div>
         <SummaryRow label="דוח טיול להדפסה / PDF" value="" badge={<ChevronIcon />} onClick={() => router.push(`/trips/${trip.id}/report`)} />
         <SummaryRow label="מלווים וחלוקת הוצאות" value="" badge={<ChevronIcon />} onClick={() => router.push(`/trips/${trip.id}/companions`)} />
-        <SummaryRow label="שכפול הטיול לתאריכים חדשים" value="" badge={<ChevronIcon />} onClick={() => setDuplicating(true)} last />
+        <SummaryRow label="שכפול הטיול לתאריכים חדשים" value="" badge={<ChevronIcon />} onClick={() => setDuplicating(true)} />
+        <SummaryRow label="שיתוף בקישור" value="" badge={<ChevronIcon />} onClick={() => setSharingLink(true)} last />
       </Card>
 
       <div style={{ display: "flex", gap: SPACE.sm }}>
@@ -217,6 +220,8 @@ export default function TripOverviewScreen() {
           }}
         />
       ) : null}
+
+      {sharingLink ? <ShareTripLinkSheet trip={trip} onClose={() => setSharingLink(false)} /> : null}
     </ScreenShell>
   );
 }

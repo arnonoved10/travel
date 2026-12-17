@@ -1,5 +1,6 @@
 "use client";
 
+import { SYNC_META_KEY, SYNC_STATE_KEY } from "../cloud-sync/keys";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, ScreenHeader, ScreenShell, BottomNav, COLOR } from "../shared";
@@ -26,6 +27,7 @@ import {
   parseBackupJSON,
   buildExpenseReportCSV,
   notifyStorageFailure,
+  removeStoredKey,
   type DocumentEntry,
   type ProfileInfo,
 } from "../wallet-data";
@@ -33,6 +35,7 @@ import { type WalletStore } from "../wallet-store";
 import { currentScopeTripId, resetAllTripScopedData } from "../trips-data";
 import { putImage, deleteImage, clearAllImages, PROFILE_PHOTO_ID } from "../image-store";
 import { useStoredImage } from "../use-stored-image";
+import { CloudBackupRow } from "../cloud-sync/sync-status-row";
 
 /**
  * מסך "עוד" (design-preview בלבד) — כל אפשרות מובילה לתת-מסך אמיתי
@@ -127,7 +130,7 @@ const moveHitStyle: React.CSSProperties = { width: "32px", height: "32px", paddi
 const moveArrowStyle: React.CSSProperties = { width: "24px", height: "20px", borderRadius: "5px", background: "rgba(255,255,255,0.06)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "11px" };
 
 export function CurrenciesSection({ onBack, store }: { onBack: () => void; store: WalletStore }) {
-  const { balances, baseCurrency, setBaseCurrency, manualCountryCode, setManualCountryCode, setGeoCountryCode, showToast, adjustBalance, moveBalance, removeBalanceCurrency } = store;
+  const { balances, baseCurrency, setBaseCurrency, manualCountryCode, setManualCountryCode, setGeoCountryCode, showToast, adjustBalance, moveBalance, removeBalanceCurrency, currencyRemovalBlocker } = store;
   const [addOpen, setAddOpen] = useState(false);
   const [geoStatus, setGeoStatus] = useState<"idle" | "loading" | "error" | "done">("idle");
 
@@ -219,12 +222,14 @@ export function CurrenciesSection({ onBack, store }: { onBack: () => void; store
                   <span aria-hidden style={{ ...moveArrowStyle, color: i === balances.length - 1 ? COLOR.textMuted : "#fff" }}>▼</span>
                 </button>
               </div>
-              <button type="button" onClick={() => setLocal(b.code)} style={{ padding: "6px 8px", borderRadius: "8px", background: "rgba(138,90,223,0.14)", border: `1px solid ${COLOR.purple}40`, color: "#c9b3ff", fontSize: "10px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
+              <button type="button" onClick={() => setLocal(b.code)} style={{ minHeight: 32, padding: "6px 8px", borderRadius: "8px", background: "rgba(138,90,223,0.14)", border: `1px solid ${COLOR.purple}40`, color: "#c9b3ff", fontSize: "10px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
                 הפוך למקומי
               </button>
               <button
                 type="button"
                 onClick={() => {
+                  const blocker = currencyRemovalBlocker(b.code);
+                  if (blocker) return void showToast(`לא ניתן להסיר את ${b.code}: ${blocker}`);
                   if (confirm(`להסיר את ${b.code} מהארנק?`)) removeBalanceCurrency(b.code);
                 }}
                 aria-label={`מחיקת ${b.code}`}
@@ -672,7 +677,15 @@ export function SettingsSection({ onBack, showToast }: { onBack: () => void; sho
   function resetDemoData() {
     if (!confirm("למחוק את כל הנתונים באפליקציה (טיולים, ארנק, הוצאות, מסלול, הזמנות)? לא ניתן לבטל.")) return;
     resetAllTripScopedData();
-    for (const key of [SK.documents, SK.profile, SK.settings, SK.customCategories]) localStorage.removeItem(key);
+    for (const key of [SK.documents, SK.profile, SK.settings, SK.customCategories]) removeStoredKey(key);
+    // כל שאר נתוני האפליקציה (התראות שהוסתרו, העדפות תצוגה וכו׳) — חוץ
+    // ממידע הסנכרון, שדרכו המחיקה מגיעה גם לענן.
+    const remaining: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith("design-preview-") && key !== SYNC_META_KEY && key !== SYNC_STATE_KEY) remaining.push(key);
+    }
+    for (const key of remaining) removeStoredKey(key);
     // מכסה קבלות + מסמכים + תמונת-פרופיל בבת-אחת — כל התמונות יושבות
     // ב-IndexedDB אחד (ר' image-store.ts), לא רק תחת מפתחות-הטיולים.
     clearAllImages().catch((err) => console.error("resetDemoData: clearAllImages failed:", err));
@@ -700,6 +713,9 @@ export function SettingsSection({ onBack, showToast }: { onBack: () => void; sho
             אומדן — כל הנתונים נשמרים רק בדפדפן הזה. תמונות (קבלות/מסמכים/תמונת-פרופיל) נשמרות בנפרד באחסון עם מכסה גדולה בהרבה, ולא נספרות כאן.
           </div>
         )}
+      </Card>
+      <Card>
+        <CloudBackupRow showToast={showToast} />
       </Card>
       <Card>
         <Field label="מטבע בסיס">

@@ -1,6 +1,7 @@
 import { CURRENCY_META, COUNTRY_BY_CODE, type CountryEntry } from "./country-currency-data";
 import { getImage, putImage } from "./image-store";
 import { ME_ID, payerOf, myShareOf, isPaidByMe, type SplitMode } from "./split-logic";
+import { stampLocalChange } from "./cloud-sync/meta";
 
 /**
  * לוגיקה/טיפוסים/אחסון משותפים לארנק (wallet/page.tsx) ולמסך "עוד"
@@ -309,12 +310,34 @@ export const LOCAL_DATA_CHANGED_EVENT = "design-preview-local-data-changed";
 
 export function saveJSON(key: string, value: unknown) {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    const next = JSON.stringify(value);
+    const prev = localStorage.getItem(key);
+    localStorage.setItem(key, next);
+    // חתימת-זמן לסנכרון בענן (ר' cloud-sync/meta.ts) — רק כשהערך באמת השתנה:
+    // כמה מסכים שומרים מחדש את אותו ערך בכל טעינה, וחתימה על כך הייתה
+    // "מנצחת" בטעות עריכה אמיתית ממכשיר אחר.
+    if (prev !== next) stampLocalChange(key, false, Date.now(), { created: prev === null });
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(LOCAL_DATA_CHANGED_EVENT, { detail: { key } }));
   } catch (err) {
     console.error(`saveJSON failed for key "${key}":`, err);
     notifyStorageFailure();
   }
+}
+
+/** כתיבת מחרוזת JSON גולמית כמו שהיא (מיגרציות שמעתיקות ערך קיים) —
+ * נחתמת לסנכרון בדיוק כמו saveJSON. */
+export function setStoredRaw(key: string, raw: string) {
+  const prev = localStorage.getItem(key);
+  localStorage.setItem(key, raw);
+  if (prev !== raw) stampLocalChange(key, false, Date.now(), { created: prev === null });
+}
+
+/** מחיקת מפתח — במקום localStorage.removeItem ישיר, כדי שהמחיקה תיחתם
+ * (tombstone) ותסונכרן לענן, ולא "תחזור" ממנו בסנכרון הבא. */
+export function removeStoredKey(key: string) {
+  if (typeof localStorage === "undefined" || localStorage.getItem(key) === null) return;
+  localStorage.removeItem(key);
+  stampLocalChange(key, true);
 }
 
 // ============================== שותפי-טיול והחזרים ==============================
@@ -456,6 +479,9 @@ export interface WalletState {
   /** אופציונליים — גיבויים ישנים לא כוללים אותם. */
   companions?: Companion[];
   settlements?: Settlement[];
+  /** פיקדונות — בלעדיהם שחזור היה מחזיר את היתרה (שכבר כוללת את הפיקדון)
+   * בלי הפיקדון עצמו, ונוצר פער לא מוסבר. */
+  deposits?: Deposit[];
 }
 
 export function buildBackupBlob(state: WalletState): Blob {
@@ -489,6 +515,7 @@ export function parseBackupJSON(raw: string): WalletState | null {
       budget: parsed.budget && typeof parsed.budget.amount === "number" && typeof parsed.budget.currency === "string" ? parsed.budget : null,
       companions: Array.isArray(parsed.companions) ? parsed.companions : undefined,
       settlements: Array.isArray(parsed.settlements) ? parsed.settlements : undefined,
+      deposits: Array.isArray(parsed.deposits) ? parsed.deposits : undefined,
     };
   } catch {
     return null;
@@ -537,6 +564,7 @@ export async function readWalletStateFromStorage(tripId: string): Promise<Wallet
     budget: loadJSON<TripBudget | null>(tripScopedKey(SK.budget, tripId), null),
     companions: loadCompanions(tripId),
     settlements: loadSettlements(tripId),
+    deposits: loadJSON<Deposit[]>(tripScopedKey(SK.deposits, tripId), []),
   };
 }
 export async function writeWalletStateToStorage(state: WalletState, tripId: string): Promise<void> {
@@ -558,6 +586,7 @@ export async function writeWalletStateToStorage(state: WalletState, tripId: stri
   // רק אם הגיבוי כולל אותם — שחזור גיבוי ישן לא מוחק שותפים/החזרים קיימים.
   if (state.companions) saveCompanions(tripId, state.companions);
   if (state.settlements) saveSettlements(tripId, state.settlements);
+  if (state.deposits) saveJSON(tripScopedKey(SK.deposits, tripId), state.deposits);
 }
 
 // ============================== מטבע מקומי — זיהוי אוטומטי ==============================

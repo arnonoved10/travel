@@ -80,8 +80,12 @@ export default function CurrencyDetailsScreen() {
       <button
         type="button"
         onClick={() => {
-          if (confirm(`להסיר את ${currencyMeta(code).name} מהארנק?`)) {
-            store.removeBalanceCurrency(code);
+          const blocker = store.currencyRemovalBlocker(code);
+          if (blocker) {
+            alert(`לא ניתן להסיר את ${currencyMeta(code).name}: ${blocker}.`);
+            return;
+          }
+          if (confirm(`להסיר את ${currencyMeta(code).name} מהארנק?`) && store.removeBalanceCurrency(code)) {
             router.push("/wallet");
           }
         }}

@@ -6,6 +6,7 @@ import { ServiceWorkerRegistration } from "../components/service-worker-registra
 import { AIAssistantGate } from "./ai-assistant-gate";
 import { ImageMigrationRunner } from "./image-migration-runner";
 import { NavigationEntryRecorder } from "./navigation-entry-recorder";
+import { CloudSyncRunner } from "./cloud-sync/cloud-sync-runner";
 
 const assistant = Assistant({
   subsets: ["latin", "hebrew"],
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <ServiceWorkerRegistration />
         <ImageMigrationRunner />
         <NavigationEntryRecorder />
+        <CloudSyncRunner />
         {children}
         <AIAssistantGate />
       </body>

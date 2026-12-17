@@ -61,7 +61,7 @@ export function canGoBackInApp(): boolean {
 
 /** מקטעי-ביניים שאין להם page.tsx משלהם (נבדק ב-tests/nav-history.test.ts מול
  * עץ app/) — מדלגים עליהם כלפי מעלה כדי לא לנווט ל-404. */
-const ROUTES_WITHOUT_PAGE = new Set(["/activities", "/map/place", "/wallet/currency", "/wallet/deposit", "/wallet/expense"]);
+const ROUTES_WITHOUT_PAGE = new Set(["/activities", "/map/place", "/shared", "/wallet/currency", "/wallet/deposit", "/wallet/expense"]);
 
 /** מסך-האב של נתיב: מוריד את המקטע האחרון (ומדלג על מקטעים בלי page); ברירת-מחדל "/". */
 export function parentRoute(pathname: string): string {

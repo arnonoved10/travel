@@ -214,9 +214,28 @@ export function useWalletStore() {
   }
   /** מסירה מטבע מהארנק לגמרי (לא רק מאפסת יתרה) — עם אפשרות "בטל", כמו
    * שאר פעולות-המחיקה בארנק. אינה נוגעת בהוצאות/תנועות עבר באותו מטבע. */
-  function removeBalanceCurrency(code: string) {
+  /** למה אי אפשר להסיר מטבע, או null אם אפשר. מטבע עם יתרה או עם תנועות
+   * לא מוסר: ההסרה הייתה מאפסת את היתרה בשקט בזמן שההוצאות נשארות. */
+  function currencyRemovalBlocker(code: string): string | null {
+    const b = balances.find((x) => x.code === code);
+    if (b && Math.abs(b.balance) > 0.004) return "יש בו יתרה — יש לאפס אותה קודם";
+    const used =
+      expenses.some((e) => e.currency === code) ||
+      additions.some((x) => x.currency === code) ||
+      conversions.some((c) => c.fromCurrency === code || c.toCurrency === code) ||
+      deposits.some((d) => d.currency === code);
+    return used ? "יש בו תנועות (הוצאות, הפקדות, המרות או פיקדונות)" : null;
+  }
+
+  /** מחזירה true אם המטבע הוסר. */
+  function removeBalanceCurrency(code: string): boolean {
     const idx = balances.findIndex((b) => b.code === code);
-    if (idx === -1) return;
+    if (idx === -1) return false;
+    const blocker = currencyRemovalBlocker(code);
+    if (blocker) {
+      showToast(`לא ניתן להסיר את ${currencyMeta(code).name}: ${blocker}`);
+      return false;
+    }
     const balance = balances[idx]!;
     pendingDeleteBalance.current = { balance, index: idx };
     setBalances((prev) => prev.filter((b) => b.code !== code));
@@ -230,6 +249,7 @@ export function useWalletStore() {
       });
       setToast(null);
     });
+    return true;
   }
 
   /** מזיזה מטבע במיקום אחד קדימה/אחורה ברשימת-היתרות — הפעולה היחידה
@@ -376,6 +396,35 @@ export function useWalletStore() {
     }
     showToast(existingId ? "ההוצאה עודכנה" : "ההוצאה נוספה");
   }
+  /** מחיקת כמה הוצאות בבת אחת (בחירה מרובה בהיסטוריה), עם "בטל" אחד
+   * שמחזיר את כולן — כולל היתרות ותמונות-הקבלה. */
+  const pendingBulkDelete = useRef<number>(0);
+  function deleteExpenses(ids: string[]) {
+    const idSet = new Set(ids);
+    const removed = expenses.map((tx, index) => ({ tx, index })).filter(({ tx }) => idSet.has(tx.id));
+    if (removed.length === 0) return;
+    const token = ++pendingBulkDelete.current;
+    setExpenses((prev) => prev.filter((e) => !idSet.has(e.id)));
+    for (const { tx } of removed) applyDeltas(expenseBalanceDeltas(tx, -1));
+    showToast(`${removed.length} הוצאות נמחקו`, "בטל", () => {
+      if (pendingBulkDelete.current !== token) return;
+      pendingBulkDelete.current++;
+      setExpenses((prev) => {
+        const arr = [...prev];
+        for (const { tx, index } of removed) arr.splice(Math.min(index, arr.length), 0, tx);
+        return arr;
+      });
+      for (const { tx } of removed) applyDeltas(expenseBalanceDeltas(tx));
+      setToast(null);
+    });
+    setTimeout(() => {
+      if (pendingBulkDelete.current !== token) return;
+      for (const { tx } of removed) {
+        if (tx.receiptId) deleteImage(tx.receiptId).catch((err) => console.error("deleteExpenses: deleteImage failed:", err));
+      }
+    }, 4300);
+  }
+
   function deleteExpense(id: string) {
     const idx = expenses.findIndex((e) => e.id === id);
     const tx = expenses[idx]!;
@@ -524,6 +573,7 @@ export function useWalletStore() {
     balanceOf,
     adjustBalance,
     removeBalanceCurrency,
+    currencyRemovalBlocker,
     moveBalance,
     addMoney,
     deleteAddition,
@@ -533,6 +583,7 @@ export function useWalletStore() {
     deleteConversion,
     saveExpense,
     deleteExpense,
+    deleteExpenses,
     addDeposit,
     updateDeposit,
     markDepositReturned,

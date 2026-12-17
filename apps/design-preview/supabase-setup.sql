@@ -363,3 +363,133 @@ create policy dp_profile_photos_owner on storage.objects for all to authenticate
 -- ============================================================================
 -- סוף. אחרי ההרצה: select count(*) from dp_trips; אמור להחזיר 0 בלי שגיאה.
 -- ============================================================================
+
+-- ############################################################################
+-- ## חלק ב' (2026-12-17): סנכרון ענן "מראה מפתח-ערך" + שיתוף טיול בקישור   ##
+-- ############################################################################
+-- זה החלק שהקוד הנוכחי משתמש בו בפועל (app/cloud-sync/*). הטבלאות
+-- היחסיות dp_* שלמעלה ישנות ביחס למבני-הנתונים הנוכחיים ואינן בשימוש —
+-- נשארות בקובץ רק כדי לא לשבור מסד שכבר הריץ אותן.
+-- אידמפוטנטי: מותר להריץ שוב ושוב (if not exists / or replace / drop policy if exists).
+--
+-- בדיקת-תקינות אחרי ההרצה (אמורות לרוץ בלי שגיאה):
+--   select count(*) from public.dp_user_kv;
+--   select public.get_shared_trip(repeat('x', 43));   -- מחזיר null
+-- ############################################################################
+
+-- ============================== dp_user_kv ==============================
+-- שורה לכל מפתח localStorage מסונכרן של המשתמש. updated_at נקבע ע"י
+-- הלקוח (last-write-wins לפי זמן השינוי במכשיר), deleted = מחיקה (tombstone).
+
+create table if not exists public.dp_user_kv (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  key text not null check (char_length(key) between 1 and 300 and key like 'design-preview-%'),
+  value jsonb,
+  updated_at timestamptz not null,
+  deleted boolean not null default false,
+  primary key (user_id, key),
+  -- מגבלת גודל לשורה (~2MB) — מונעת ניצול-לרעה; ערכים אמיתיים קטנים בהרבה.
+  constraint dp_user_kv_value_size check (value is null or octet_length(value::text) <= 2000000)
+);
+
+alter table public.dp_user_kv enable row level security;
+
+drop policy if exists dp_user_kv_select_own on public.dp_user_kv;
+create policy dp_user_kv_select_own on public.dp_user_kv for select to authenticated
+  using ((select auth.uid()) = user_id);
+drop policy if exists dp_user_kv_insert_own on public.dp_user_kv;
+create policy dp_user_kv_insert_own on public.dp_user_kv for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+drop policy if exists dp_user_kv_update_own on public.dp_user_kv;
+create policy dp_user_kv_update_own on public.dp_user_kv for update to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+drop policy if exists dp_user_kv_delete_own on public.dp_user_kv;
+create policy dp_user_kv_delete_own on public.dp_user_kv for delete to authenticated
+  using ((select auth.uid()) = user_id);
+
+-- דחיפה במנה אחת עם last-write-wins בצד השרת: שורה שזמנה ישן מהקיימת
+-- לא דורסת אותה (שני מכשירים שדוחפים בו-זמנית). security invoker — RLS
+-- של הטבלה חל כרגיל, ו-user_id נלקח תמיד מה-session (לעולם לא מהלקוח).
+create or replace function public.dp_kv_upsert(p_rows jsonb)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$
+  with input as (
+    select distinct on (r->>'key')
+      r->>'key' as key,
+      case when coalesce((r->>'deleted')::boolean, false) then null else r->'value' end as value,
+      (r->>'updated_at')::timestamptz as updated_at,
+      coalesce((r->>'deleted')::boolean, false) as deleted
+    from jsonb_array_elements(p_rows) as r
+    order by r->>'key', (r->>'updated_at')::timestamptz desc
+  ), written as (
+    insert into public.dp_user_kv as t (user_id, key, value, updated_at, deleted)
+    select (select auth.uid()), key, value, updated_at, deleted from input
+    on conflict (user_id, key) do update
+      set value = excluded.value, updated_at = excluded.updated_at, deleted = excluded.deleted
+      where excluded.updated_at >= t.updated_at
+    returning 1
+  )
+  select count(*)::integer from written;
+$$;
+
+revoke all on function public.dp_kv_upsert(jsonb) from public, anon;
+grant execute on function public.dp_kv_upsert(jsonb) to authenticated;
+
+-- ============================== dp_shared_trips ==============================
+-- תמונת-מצב מסוננת של טיול (ר' app/cloud-sync/share.ts — בלי כסף, מספרי
+-- אישור, טלפונים, הערות ומסמכים). הבעלים מנהל את השורות שלו; הציבור קורא
+-- רק דרך get_shared_trip לפי טוקן מדויק — אין שום policy ל-anon על הטבלה.
+
+create table if not exists public.dp_shared_trips (
+  token text primary key check (char_length(token) between 32 and 128 and token ~ '^[A-Za-z0-9_-]+$'),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  trip_id text not null check (char_length(trip_id) between 1 and 200),
+  snapshot jsonb not null,
+  created_at timestamptz not null default now(),
+  revoked boolean not null default false,
+  constraint dp_shared_trips_snapshot_size check (octet_length(snapshot::text) <= 1000000)
+);
+create index if not exists dp_shared_trips_owner_trip on public.dp_shared_trips (user_id, trip_id) where not revoked;
+
+alter table public.dp_shared_trips enable row level security;
+
+drop policy if exists dp_shared_trips_select_own on public.dp_shared_trips;
+create policy dp_shared_trips_select_own on public.dp_shared_trips for select to authenticated
+  using ((select auth.uid()) = user_id);
+drop policy if exists dp_shared_trips_insert_own on public.dp_shared_trips;
+create policy dp_shared_trips_insert_own on public.dp_shared_trips for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+drop policy if exists dp_shared_trips_update_own on public.dp_shared_trips;
+create policy dp_shared_trips_update_own on public.dp_shared_trips for update to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+drop policy if exists dp_shared_trips_delete_own on public.dp_shared_trips;
+create policy dp_shared_trips_delete_own on public.dp_shared_trips for delete to authenticated
+  using ((select auth.uid()) = user_id);
+
+-- קריאה ציבורית: רק snapshot, רק לטוקן מדויק ותקין שלא בוטל. security
+-- definer כדי לעקוף RLS בצורה מבוקרת (ולא לפתוח select ל-anon על הטבלה,
+-- שהיה מאפשר למנות את כל הטיולים המשותפים).
+create or replace function public.get_shared_trip(p_token text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select s.snapshot
+  from public.dp_shared_trips as s
+  where char_length(p_token) between 32 and 128
+    and s.token = p_token
+    and not s.revoked
+  limit 1;
+$$;
+
+revoke all on function public.get_shared_trip(text) from public;
+grant execute on function public.get_shared_trip(text) to anon, authenticated;
+
+-- ############################################################################
+-- סוף חלק ב'.
+-- ############################################################################

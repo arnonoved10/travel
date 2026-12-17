@@ -11,3 +11,9 @@ body {
 body {
   font-family: var(--font-assistant), sans-serif;
 }
+
+/* כפתורי הזום של המפה — אזור-לחיצה של 32px לפחות (ברירת-המחדל של MapLibre היא 29px). */
+.maplibregl-ctrl-group button {
+  width: 32px;
+  height: 32px;
+}

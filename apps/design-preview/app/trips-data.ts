@@ -1,4 +1,4 @@
-import { TRIP_STOP_COUNTRIES, TRIP_LAST_DAY, today, loadJSON, saveJSON, nextId, SK, tripScopedKey, notifyStorageFailure } from "./wallet-data";
+import { TRIP_STOP_COUNTRIES, TRIP_LAST_DAY, today, loadJSON, saveJSON, nextId, SK, tripScopedKey, notifyStorageFailure, removeStoredKey, setStoredRaw } from "./wallet-data";
 import { putImage, deleteImages, PROFILE_PHOTO_ID } from "./image-store";
 import { diffDaysISO, shiftTripContent } from "./trip-stats";
 import type { TripStop, TripActivity } from "./trip-content";
@@ -145,7 +145,16 @@ export function clearTripScopedData(tripId: string) {
   const expenses = loadJSON<{ receiptId?: string }[]>(tripScopedKey(SK.expenses, tripId), []);
   const receiptIds = expenses.map((e) => e.receiptId).filter((id): id is string => !!id);
   if (receiptIds.length) deleteImages(receiptIds).catch((err) => console.error("clearTripScopedData: deleteImages failed:", err));
-  for (const baseKey of TRIP_SCOPED_BASE_KEYS) localStorage.removeItem(tripScopedKey(baseKey, tripId));
+  for (const baseKey of TRIP_SCOPED_BASE_KEYS) removeStoredKey(tripScopedKey(baseKey, tripId));
+  // סריקה כללית: כל מפתח אחר של הטיול הזה (סימונים במפה, העדפות-יום, גרסאות
+  // מסלול, וכל מפתח שיתווסף בעתיד) — קודם הם נשארו יתומים אחרי מחיקת טיול.
+  const suffix = tripScopedKey("", tripId);
+  const leftovers: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key && key.startsWith("design-preview-") && key.endsWith(suffix)) leftovers.push(key);
+  }
+  for (const key of leftovers) removeStoredKey(key);
 }
 
 export const NO_ACTIVE_TRIP_ID = "none";
@@ -171,7 +180,7 @@ function ensureTripScopeMigrated() {
       const legacyRaw = localStorage.getItem(baseKey);
       if (legacyRaw == null) continue;
       const scopedKey = tripScopedKey(baseKey, target);
-      if (localStorage.getItem(scopedKey) == null) localStorage.setItem(scopedKey, legacyRaw);
+      if (localStorage.getItem(scopedKey) == null) setStoredRaw(scopedKey, legacyRaw);
     }
   }
   saveJSON(SK_TRIP_SCOPE_MIGRATED, true);
@@ -226,7 +235,7 @@ export async function runImageMigration(): Promise<void> {
           console.error(`runImageMigration: receipt "${id}" failed:`, err);
         }
       }
-      if (keyOk) localStorage.setItem(key, JSON.stringify({}));
+      if (keyOk) setStoredRaw(key, JSON.stringify({}));
     }
 
     const documents = loadJSON<(Record<string, unknown> & { id: string; dataUrl?: string })[]>(SK.documents, []);
@@ -287,9 +296,9 @@ export function resetAllTripScopedData() {
   const allTripIds = [...DEMO_TRIPS.map((t) => t.id), ...loadCustomTrips().map((t) => t.id), NO_ACTIVE_TRIP_ID];
   for (const tripId of allTripIds) clearTripScopedData(tripId);
   // עותקים ישנים-לא-מיגרטים של אותם מפתחות (מלפני המעבר להיקף-לכל-טיול).
-  for (const baseKey of TRIP_SCOPED_BASE_KEYS) if (typeof localStorage !== "undefined") localStorage.removeItem(baseKey);
+  for (const baseKey of TRIP_SCOPED_BASE_KEYS) removeStoredKey(baseKey);
   if (typeof localStorage === "undefined") return;
-  for (const key of [SK_CUSTOM_TRIPS, SK_TRIP_OVERRIDES, SK_HIDDEN_TRIPS, SK_TRIP_SCOPE_MIGRATED]) localStorage.removeItem(key);
+  for (const key of [SK_CUSTOM_TRIPS, SK_TRIP_OVERRIDES, SK_HIDDEN_TRIPS, SK_TRIP_SCOPE_MIGRATED]) removeStoredKey(key);
 }
 
 /** מוחקת טיול — עובד גם על טיולים-מותאמים-אישית (מוסרים לגמרי) וגם על
