@@ -7,13 +7,20 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   serverExternalPackages: ["tesseract.js"],
   supportsImmutableAssets: false,
-  // TS strict/noUncheckedIndexedAccess חושף כמה אזהרות אי-ודאות קיימות
-  // מראש בקוד-המקור (map/page.tsx, mobile-home-mock.tsx) שמעולם לא נבדקו
-  // ע"י build מלא (הפרויקט טרם נפרס בכלל) — לא באגים שנגרמו כאן, וה-JS
-  // שנוצר תקין (Turbopack: "Compiled successfully"). לא תוקנו כדי לא לגעת
-  // בלוגיקה של המסכים בלי אישור מפורש; רק חוסמים את שער-הקומפילציה.
-  typescript: {
-    ignoreBuildErrors: true,
+  // בדיקת הטיפוסים פעילה ב-build: שגיאת TypeScript עוצרת את הפריסה במקום
+  // להגיע בשקט לאתר החי (tsc --noEmit נקי נכון ל-2026-12-17).
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(self)" },
+        ],
+      },
+    ];
   },
 };
 

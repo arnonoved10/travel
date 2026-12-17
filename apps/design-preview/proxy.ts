@@ -23,10 +23,18 @@ export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
-  // בלי מפתחות אין מה לאכוף — עדיף לתת לאפליקציה לעלות מאשר לחסום הכל
-  // מאחורי שגיאה. הודעה ברורה בלוג במקום קריסה שקטה.
+  // בלי מפתחות אין מה לאכוף. בפיתוח מקומי בלבד זה פותח את המסכים; על
+  // Vercel (production/preview) חוסמים — משתנה שנמחק בטעות לא יפתח את
+  // האפליקציה לכל העולם.
   if (!url || !key) {
-    console.warn("[proxy] משתני Supabase חסרים — שומר-הסף מושבת והמסכים פתוחים.");
+    if (process.env.VERCEL) {
+      console.error("[proxy] משתני Supabase חסרים ב-Vercel — חוסם את כל הבקשות.");
+      return new NextResponse("השירות אינו זמין כרגע (תצורת התחברות חסרה).", {
+        status: 503,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      });
+    }
+    console.warn("[proxy] משתני Supabase חסרים — פיתוח מקומי, שומר-הסף מושבת והמסכים פתוחים.");
     return response;
   }
 

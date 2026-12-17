@@ -16,7 +16,7 @@ create extension if not exists pgcrypto;
 
 -- ============================== טיולים ==============================
 
-create table dp_trips (
+create table if not exists dp_trips (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   name text not null,
@@ -29,18 +29,14 @@ create table dp_trips (
   created_at timestamptz not null default now()
 );
 -- לכל משתמש יכול להיות רק טיול "פעיל" אחד בו-זמנית
-create unique index dp_trips_one_active_per_user on dp_trips (user_id) where status = 'active';
-create index dp_trips_user_id on dp_trips (user_id);
+create unique index if not exists dp_trips_one_active_per_user on dp_trips (user_id) where status = 'active';
+create index if not exists dp_trips_user_id on dp_trips (user_id);
 
-alter table dp_trips enable row level security;
-create policy dp_trips_select on dp_trips for select using (user_id = auth.uid());
-create policy dp_trips_insert on dp_trips for insert with check (user_id = auth.uid());
-create policy dp_trips_update on dp_trips for update using (user_id = auth.uid()) with check (user_id = auth.uid());
-create policy dp_trips_delete on dp_trips for delete using (user_id = auth.uid());
+-- ה-policies של dp_trips נוצרות יחד עם כל השאר בבלוק ה-RLS בסוף הקובץ.
 
 -- ============================== ארנק ==============================
 
-create table dp_wallet_settings (
+create table if not exists dp_wallet_settings (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   trip_id uuid not null unique references dp_trips(id) on delete cascade,
@@ -50,7 +46,7 @@ create table dp_wallet_settings (
   last_backup_at timestamptz
 );
 
-create table dp_wallet_balances (
+create table if not exists dp_wallet_balances (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   trip_id uuid not null references dp_trips(id) on delete cascade,
@@ -62,7 +58,7 @@ create table dp_wallet_balances (
   unique (trip_id, code)
 );
 
-create table dp_wallet_cards (
+create table if not exists dp_wallet_cards (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   trip_id uuid not null references dp_trips(id) on delete cascade,
@@ -74,9 +70,9 @@ create table dp_wallet_cards (
   color text not null,
   is_primary boolean not null default false
 );
-create unique index dp_wallet_cards_one_primary_per_trip on dp_wallet_cards (trip_id) where is_primary;
+create unique index if not exists dp_wallet_cards_one_primary_per_trip on dp_wallet_cards (trip_id) where is_primary;
 
-create table dp_wallet_expenses (
+create table if not exists dp_wallet_expenses (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   trip_id uuid not null references dp_trips(id) on delete cascade,
@@ -94,7 +90,7 @@ create table dp_wallet_expenses (
   notes text
 );
 
-create table dp_wallet_additions (
+create table if not exists dp_wallet_additions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   trip_id uuid not null references dp_trips(id) on delete cascade,
@@ -105,7 +101,7 @@ create table dp_wallet_additions (
   note text
 );
 
-create table dp_wallet_conversions (
+create table if not exists dp_wallet_conversions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   trip_id uuid not null references dp_trips(id) on delete cascade,
@@ -120,7 +116,7 @@ create table dp_wallet_conversions (
   market_rate_at_time numeric
 );
 
-create table dp_wallet_deposits (
+create table if not exists dp_wallet_deposits (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   trip_id uuid not null references dp_trips(id) on delete cascade,
@@ -140,7 +136,7 @@ create table dp_wallet_deposits (
 
 -- ============================== מסלול ==============================
 
-create table dp_trip_stops (
+create table if not exists dp_trip_stops (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   trip_id uuid not null references dp_trips(id) on delete cascade,
@@ -157,7 +153,7 @@ create table dp_trip_stops (
   lon double precision
 );
 
-create table dp_trip_activities (
+create table if not exists dp_trip_activities (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   trip_id uuid not null references dp_trips(id) on delete cascade,
@@ -174,7 +170,7 @@ create table dp_trip_activities (
 
 -- ============================== הזמנות ==============================
 
-create table dp_bookings (
+create table if not exists dp_bookings (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   trip_id uuid not null references dp_trips(id) on delete cascade,
@@ -190,12 +186,17 @@ create table dp_bookings (
   phone text
 );
 
-alter table dp_wallet_deposits add constraint dp_wallet_deposits_booking_fk
-  foreign key (booking_id) references dp_bookings(id) on delete set null;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'dp_wallet_deposits_booking_fk') then
+    alter table dp_wallet_deposits add constraint dp_wallet_deposits_booking_fk
+      foreign key (booking_id) references dp_bookings(id) on delete set null;
+  end if;
+end $$;
 
 -- ============================== אריזה + מעקב אישי ==============================
 
-create table dp_packing_lists (
+create table if not exists dp_packing_lists (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   trip_id uuid not null unique references dp_trips(id) on delete cascade,
@@ -203,7 +204,7 @@ create table dp_packing_lists (
   updated_at timestamptz not null default now()
 );
 
-create table dp_tracker_lists (
+create table if not exists dp_tracker_lists (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   trip_id uuid not null unique references dp_trips(id) on delete cascade,
@@ -215,7 +216,7 @@ create table dp_tracker_lists (
 
 -- ============================== מסמכים / פרופיל / הגדרות (גלובלי, לא לפי טיול) ==============================
 
-create table dp_documents (
+create table if not exists dp_documents (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   kind text not null check (kind in ('insurance', 'passport', 'flight', 'hotel', 'other')),
@@ -224,7 +225,7 @@ create table dp_documents (
   created_at timestamptz not null default now()
 );
 
-create table dp_profile (
+create table if not exists dp_profile (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null unique references auth.users(id) on delete cascade,
   name text not null default '',
@@ -238,20 +239,20 @@ create table dp_profile (
   photo_storage_path text
 );
 
-create table dp_settings (
+create table if not exists dp_settings (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null unique references auth.users(id) on delete cascade,
   temperature_unit text not null default 'C' check (temperature_unit in ('C', 'F'))
 );
 
-create table dp_custom_categories (
+create table if not exists dp_custom_categories (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   name text not null,
   unique (user_id, name)
 );
 
-create table dp_import_log (
+create table if not exists dp_import_log (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null unique references auth.users(id) on delete cascade,
   imported_at timestamptz not null default now()
@@ -261,21 +262,29 @@ create table dp_import_log (
 -- אינדקסים לפי trip_id (לביצועים — כל מסך קורא "כל השורות של הטיול הזה")
 -- ============================================================================
 
-create index dp_wallet_settings_trip_id on dp_wallet_settings (trip_id);
-create index dp_wallet_balances_trip_id on dp_wallet_balances (trip_id);
-create index dp_wallet_cards_trip_id on dp_wallet_cards (trip_id);
-create index dp_wallet_expenses_trip_id on dp_wallet_expenses (trip_id);
-create index dp_wallet_additions_trip_id on dp_wallet_additions (trip_id);
-create index dp_wallet_conversions_trip_id on dp_wallet_conversions (trip_id);
-create index dp_wallet_deposits_trip_id on dp_wallet_deposits (trip_id);
-create index dp_trip_stops_trip_id on dp_trip_stops (trip_id);
-create index dp_trip_activities_trip_id on dp_trip_activities (trip_id);
-create index dp_bookings_trip_id on dp_bookings (trip_id);
+create index if not exists dp_wallet_settings_trip_id on dp_wallet_settings (trip_id);
+create index if not exists dp_wallet_balances_trip_id on dp_wallet_balances (trip_id);
+create index if not exists dp_wallet_cards_trip_id on dp_wallet_cards (trip_id);
+create index if not exists dp_wallet_expenses_trip_id on dp_wallet_expenses (trip_id);
+create index if not exists dp_wallet_additions_trip_id on dp_wallet_additions (trip_id);
+create index if not exists dp_wallet_conversions_trip_id on dp_wallet_conversions (trip_id);
+create index if not exists dp_wallet_deposits_trip_id on dp_wallet_deposits (trip_id);
+create index if not exists dp_trip_stops_trip_id on dp_trip_stops (trip_id);
+create index if not exists dp_trip_activities_trip_id on dp_trip_activities (trip_id);
+create index if not exists dp_bookings_trip_id on dp_bookings (trip_id);
 
 -- ============================================================================
 -- הגנת-פרטיות (RLS): כל משתמש רואה ויכול לערוך רק את השורות שלו.
 -- לטבלאות ששייכות לטיול, ה-insert/update גם מוודאים שהטיול עצמו שייך
--- לאותו משתמש (לא ניתן "לתלות" שורה על טיול של מישהו אחר).
+-- לאותו משתמש (לא ניתן "לתלות" שורה על טיול של מישהו אחר), וכשיש הפניה
+-- לכרטיס/הזמנה (card_id / booking_id) — שגם הם שייכים לאותו משתמש ולאותו
+-- טיול.
+--
+-- (select auth.uid()) ולא auth.uid() ישירות — כך Postgres מחשב את הערך פעם
+-- אחת לשאילתה ולא פעם לכל שורה (המלצת הביצועים של Supabase).
+-- "to authenticated" — משתמש אנונימי לא נכנס לבדיקה בכלל.
+--
+-- הקובץ בטוח להרצה חוזרת: כל policy נמחקת (אם קיימת) ונוצרת מחדש.
 -- ============================================================================
 
 do $$
@@ -286,30 +295,41 @@ declare
     'dp_wallet_deposits', 'dp_trip_stops', 'dp_trip_activities', 'dp_bookings'
   ];
   global_tables text[] := array[
-    'dp_documents', 'dp_profile', 'dp_settings', 'dp_custom_categories', 'dp_import_log'
+    'dp_trips', 'dp_documents', 'dp_profile', 'dp_settings', 'dp_custom_categories', 'dp_import_log'
   ];
+  owner_check constant text := 'user_id = (select auth.uid())';
+  trip_check constant text := 'trip_id in (select id from dp_trips where user_id = (select auth.uid()))';
+  -- %1$I = שם הטבלה החיצונית. חובה לסייג את trip_id בשמה: בתוך תת-השאילתה
+  -- "trip_id" לבדו היה נקשר לעמודה של c/b עצמם, והבדיקה הייתה תמיד אמת.
+  card_check constant text :=
+    '%1$I.card_id is null or exists (select 1 from dp_wallet_cards c where c.id = %1$I.card_id and c.trip_id = %1$I.trip_id and c.user_id = (select auth.uid()))';
+  booking_check constant text :=
+    '%1$I.booking_id is null or exists (select 1 from dp_bookings b where b.id = %1$I.booking_id and b.trip_id = %1$I.trip_id and b.user_id = (select auth.uid()))';
+  write_check text;
   t text;
+  action text;
 begin
-  foreach t in array trip_scoped_tables loop
+  foreach t in array trip_scoped_tables || global_tables loop
     execute format('alter table %I enable row level security', t);
-    execute format('create policy %I_select on %I for select using (user_id = auth.uid())', t, t);
-    execute format(
-      'create policy %I_insert on %I for insert with check (user_id = auth.uid() and trip_id in (select id from dp_trips where user_id = auth.uid()))',
-      t, t
-    );
-    execute format(
-      'create policy %I_update on %I for update using (user_id = auth.uid()) with check (user_id = auth.uid() and trip_id in (select id from dp_trips where user_id = auth.uid()))',
-      t, t
-    );
-    execute format('create policy %I_delete on %I for delete using (user_id = auth.uid())', t, t);
-  end loop;
+    foreach action in array array['select', 'insert', 'update', 'delete'] loop
+      execute format('drop policy if exists %I on %I', t || '_' || action, t);
+    end loop;
 
-  foreach t in array global_tables loop
-    execute format('alter table %I enable row level security', t);
-    execute format('create policy %I_select on %I for select using (user_id = auth.uid())', t, t);
-    execute format('create policy %I_insert on %I for insert with check (user_id = auth.uid())', t, t);
-    execute format('create policy %I_update on %I for update using (user_id = auth.uid()) with check (user_id = auth.uid())', t, t);
-    execute format('create policy %I_delete on %I for delete using (user_id = auth.uid())', t, t);
+    write_check := owner_check;
+    if t = any (trip_scoped_tables) then
+      write_check := write_check || ' and ' || trip_check;
+    end if;
+    if t in ('dp_wallet_expenses', 'dp_wallet_deposits') then
+      write_check := write_check || ' and (' || format(card_check, t) || ')';
+    end if;
+    if t = 'dp_wallet_deposits' then
+      write_check := write_check || ' and (' || format(booking_check, t) || ')';
+    end if;
+
+    execute format('create policy %I on %I for select to authenticated using (%s)', t || '_select', t, owner_check);
+    execute format('create policy %I on %I for insert to authenticated with check (%s)', t || '_insert', t, write_check);
+    execute format('create policy %I on %I for update to authenticated using (%s) with check (%s)', t || '_update', t, owner_check, write_check);
+    execute format('create policy %I on %I for delete to authenticated using (%s)', t || '_delete', t, owner_check);
   end loop;
 end $$;
 
@@ -325,17 +345,20 @@ values ('dp-receipts', 'dp-receipts', false),
        ('dp-profile-photos', 'dp-profile-photos', false)
 on conflict (id) do nothing;
 
-create policy dp_receipts_owner on storage.objects for all
-  using (bucket_id = 'dp-receipts' and (storage.foldername(name))[1] = auth.uid()::text)
-  with check (bucket_id = 'dp-receipts' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists dp_receipts_owner on storage.objects;
+create policy dp_receipts_owner on storage.objects for all to authenticated
+  using (bucket_id = 'dp-receipts' and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id = 'dp-receipts' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
-create policy dp_documents_owner on storage.objects for all
-  using (bucket_id = 'dp-documents' and (storage.foldername(name))[1] = auth.uid()::text)
-  with check (bucket_id = 'dp-documents' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists dp_documents_owner on storage.objects;
+create policy dp_documents_owner on storage.objects for all to authenticated
+  using (bucket_id = 'dp-documents' and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id = 'dp-documents' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
-create policy dp_profile_photos_owner on storage.objects for all
-  using (bucket_id = 'dp-profile-photos' and (storage.foldername(name))[1] = auth.uid()::text)
-  with check (bucket_id = 'dp-profile-photos' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists dp_profile_photos_owner on storage.objects;
+create policy dp_profile_photos_owner on storage.objects for all to authenticated
+  using (bucket_id = 'dp-profile-photos' and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id = 'dp-profile-photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
 -- ============================================================================
 -- סוף. אחרי ההרצה: select count(*) from dp_trips; אמור להחזיר 0 בלי שגיאה.

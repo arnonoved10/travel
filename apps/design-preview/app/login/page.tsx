@@ -41,7 +41,9 @@ function LoginForm() {
       // מ-window ולא ב-useSearchParams במכוון: ה-hook הזה מכריח את כל
       // הטופס לרינדור בצד-לקוח, והמסך היה מגיע ריק מהשרת עד שה-JS נטען.
       const next = new URLSearchParams(window.location.search).get("next");
-      router.push(next && next.startsWith("/") ? next : "/");
+      // רק נתיב פנימי: "//evil.com" או "/\evil.com" הם כתובות חיצוניות בעיני הדפדפן.
+      const isSafeInternalPath = !!next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\");
+      router.push(isSafeInternalPath ? next : "/");
       router.refresh();
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "שגיאה לא צפויה בהתחברות");

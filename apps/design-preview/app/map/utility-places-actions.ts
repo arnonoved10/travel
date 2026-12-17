@@ -1,5 +1,7 @@
 "use server";
 
+import { getAuthorizedUserId } from "../../lib/auth-guard";
+
 /**
  * מקומות-שירות אמיתיים (חניה/דלק/כספומט/בית-מרקחת/טעינת-רכב-חשמלי) דרך
  * Overpass — קובץ עצמאי לגמרי בתוך תיקיית המפה, לא נוגע ב-actions.ts
@@ -57,6 +59,7 @@ const CATEGORY_TAG_MATCH: Record<UtilityPlaceCategory, string> = {
  * עדיף רשימה ריקה על תקיעה של דקות. */
 export async function nearbyUtilityPlacesAction(lat: number, lon: number, categories: UtilityPlaceCategory[], radiusMultiplier = 1): Promise<UtilityPlace[]> {
   if (categories.length === 0) return [];
+  if (!(await getAuthorizedUserId())) return [];
   try {
     const query = `[out:json][timeout:10];(${categories
       .map((c) => OVERPASS_QUERY[c].replace(/{lat}/g, String(lat)).replace(/{lon}/g, String(lon)).replace(/{r}/g, String(Math.round(BASE_RADIUS_M[c] * radiusMultiplier))))

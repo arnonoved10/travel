@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { openMeteoWeatherProvider } from "../../../lib/providers/open-meteo-provider";
+import { getAuthorizedUserId } from "../../../lib/auth-guard";
 
 /**
  * מזג-אוויר אמיתי (Open-Meteo) — Route Handler רגיל, לא server action.
@@ -14,10 +15,22 @@ import { openMeteoWeatherProvider } from "../../../lib/providers/open-meteo-prov
 const BANGKOK = { lat: 13.7563, lng: 100.5018 };
 
 export async function GET(request: Request) {
+  if (!(await getAuthorizedUserId())) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
   const { searchParams } = new URL(request.url);
   const latParam = searchParams.get("lat");
   const lngParam = searchParams.get("lng");
-  const coords = latParam && lngParam ? { lat: Number(latParam), lng: Number(lngParam) } : BANGKOK;
+  let coords = BANGKOK;
+  if (latParam && lngParam) {
+    const lat = Number(latParam);
+    const lng = Number(lngParam);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return NextResponse.json({ error: "invalid coordinates" }, { status: 400 });
+    }
+    coords = { lat, lng };
+  }
 
   try {
     const [current, daily, hourly] = await Promise.all([

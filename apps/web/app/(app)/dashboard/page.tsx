@@ -201,7 +201,7 @@ export default async function DashboardPage({
   const isUpcoming = !requestedTrip && (resolvedActiveTrip?.isUpcoming ?? false);
   const insights = await computeTripInsights(user.id, trips);
   const userEmail = user.email;
-  const greetingName = displayName ?? userEmail.split("@")[0];
+  const greetingName = displayName ?? userEmail.split("@")[0] ?? userEmail;
   // timezone אופציונלי: כשקיים (יעד-הטיול, ר' currentWeather.timezone למטה)
   // הברכה "בוקר טוב"/"ערב טוב" לפי השעה המקומית שם, לא לפי ברירת-המחדל.
   function renderTopBar(timezone?: string | null) {

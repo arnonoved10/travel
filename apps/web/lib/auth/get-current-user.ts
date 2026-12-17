@@ -21,6 +21,12 @@ const DEMO_USER: CurrentUser = {
  */
 export async function getCurrentUser(): Promise<CurrentUser | null> {
   if (isDemoMode()) {
+    // על שרת פרוס (Vercel) מצב דמו רק אם הוגדר במפורש DATA_SOURCE=mock.
+    // משתנה חסר/שגוי שם לא יהפוך כל מבקר אנונימי למשתמש מחובר.
+    if (process.env.VERCEL && process.env.DATA_SOURCE !== "mock") {
+      console.error("[auth] DATA_SOURCE לא מוגדר על שרת פרוס — חוסם במקום להיכנס למצב דמו.");
+      return null;
+    }
     return DEMO_USER;
   }
 
