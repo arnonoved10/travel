@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialog } from "./use-dialog";
 import { useState } from "react";
 
 /**
@@ -86,10 +87,11 @@ export function DateRangePicker({
   const totalDays = daysInMonth(viewYear, viewMonth);
   const cells: (string | null)[] = [...Array(startWeekday).fill(null), ...Array.from({ length: totalDays }, (_, i) => toISO(new Date(viewYear, viewMonth, i + 1)))];
 
+  const dialogRef = useDialog(onClose);
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div onClick={onClose} style={{ position: "absolute", inset: 0, background: COLORS.overlay }} />
-      <div
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
         style={{
           position: "relative",
           width: "100%",

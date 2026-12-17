@@ -112,7 +112,7 @@ function ConvertForm() {
         <div style={{ fontSize: "11.5px", color: COLOR.textSecondary, marginBottom: SPACE.sm }}>מהם</div>
         <div style={{ display: "flex", alignItems: "center", gap: SPACE.sm }}>
           <CurrencyPickerButton selectedCode={from} onSelect={setFrom} priorityCodes={defaultCurrencyPriority(store.localCurrency.currencyCode)} />
-          <input type="text" inputMode="decimal" aria-invalid={error && !(fromAmount > 0) ? true : undefined} aria-describedby={error ? "convert-error" : undefined} value={fromText} onChange={(e) => { setFromText(e.target.value); setError(null); }} onFocus={(e) => e.target.select()} placeholder="0" style={{ ...inputStyle, width: "110px", textAlign: "left" }} />
+          <input type="text" inputMode="decimal" aria-label="הסכום להמרה" aria-invalid={error && !(fromAmount > 0) ? true : undefined} aria-describedby={error ? "convert-error" : undefined} value={fromText} onChange={(e) => { setFromText(e.target.value); setError(null); }} onFocus={(e) => e.target.select()} placeholder="0" style={{ ...inputStyle, width: "110px", textAlign: "left" }} />
         </div>
       </Card>
 
@@ -134,7 +134,7 @@ function ConvertForm() {
         <div style={{ fontSize: "11.5px", color: COLOR.textSecondary, marginBottom: SPACE.sm }}>אל</div>
         <div style={{ display: "flex", alignItems: "center", gap: SPACE.sm }}>
           <CurrencyPickerButton selectedCode={to} onSelect={selectTo} priorityCodes={defaultCurrencyPriority(store.localCurrency.currencyCode)} />
-          <input type="text" inputMode="decimal" value={toText !== "" ? toText : effectiveToAmount ? String(effectiveToAmount) : ""} onChange={(e) => { setToText(e.target.value); setError(null); }} onFocus={(e) => e.target.select()} style={{ ...inputStyle, width: "110px", textAlign: "left" }} />
+          <input type="text" inputMode="decimal" aria-label="הסכום שמתקבל" value={toText !== "" ? toText : effectiveToAmount ? String(effectiveToAmount) : ""} onChange={(e) => { setToText(e.target.value); setError(null); }} onFocus={(e) => e.target.select()} style={{ ...inputStyle, width: "110px", textAlign: "left" }} />
         </div>
       </Card>
 

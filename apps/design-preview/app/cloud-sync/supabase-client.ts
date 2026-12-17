@@ -3,7 +3,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { readSupabasePublishableKey, readSupabaseUrl } from "@/lib/supabase/env";
 import type { CloudSyncClient } from "./engine";
 import type { RemoteRow } from "./merge";
-import type { ShareClient, ShareLink, SharedTripSnapshot } from "./share";
+import { shareLinkExpiry, type ShareClient, type ShareLink, type SharedTripSnapshot } from "./share";
 
 /**
  * מתאמי Supabase ל-CloudSyncClient/ShareClient. כל השאר (מיזוג/מנוע/סינון)
@@ -44,6 +44,7 @@ interface KvRow {
   value: unknown;
   updated_at: string;
   deleted: boolean;
+  is_default: boolean | null;
 }
 
 export function createSupabaseSyncClient(sb: SupabaseClient): CloudSyncClient {
@@ -56,7 +57,7 @@ export function createSupabaseSyncClient(sb: SupabaseClient): CloudSyncClient {
       for (let from = 0; ; from += PAGE_SIZE) {
         const { data, error } = await sb
           .from(KV_TABLE)
-          .select("key,value,updated_at,deleted")
+          .select("key,value,updated_at,deleted,is_default")
           .eq("user_id", userId)
           .order("key")
           .range(from, from + PAGE_SIZE - 1);
@@ -64,23 +65,31 @@ export function createSupabaseSyncClient(sb: SupabaseClient): CloudSyncClient {
         const page = (data ?? []) as KvRow[];
         for (const r of page) {
           const updatedAt = Date.parse(r.updated_at);
-          if (Number.isFinite(updatedAt)) rows.push({ key: r.key, value: r.value, updatedAt, deleted: r.deleted });
+          if (!Number.isFinite(updatedAt)) continue;
+          const row: RemoteRow = { key: r.key, value: r.value, updatedAt, deleted: r.deleted };
+          if (r.is_default && !r.deleted) row.isDefault = true;
+          rows.push(row);
         }
         if (page.length < PAGE_SIZE) break;
       }
       return rows;
     },
     async push(rows) {
+      const written: string[] = [];
       for (let i = 0; i < rows.length; i += PUSH_BATCH) {
         const batch = rows.slice(i, i + PUSH_BATCH).map((r) => ({
           key: r.key,
           value: r.deleted ? null : r.value,
           updated_at: new Date(r.updatedAt).toISOString(),
           deleted: r.deleted,
+          is_default: Boolean(r.isDefault),
         }));
-        const { error } = await sb.rpc("dp_kv_upsert", { p_rows: batch });
+        const { data, error } = await sb.rpc("dp_kv_upsert", { p_rows: batch });
         if (error) throw new Error(error.message);
+        // המפתחות שהשרת כתב בפועל; שורה שנדחתה (גרסה חדשה יותר כבר בענן) לא מופיעה.
+        if (Array.isArray(data)) for (const k of data) if (typeof k === "string") written.push(k);
       }
+      return written;
     },
   };
 }
@@ -96,6 +105,7 @@ export function createSupabaseShareClient(sb: SupabaseClient): ShareClient {
         .select("token,created_at")
         .eq("trip_id", tripId)
         .eq("revoked", false)
+        .gt("expires_at", new Date().toISOString())
         .order("created_at", { ascending: false })
         .limit(1);
       if (error) throw new Error(error.message);
@@ -105,16 +115,36 @@ export function createSupabaseShareClient(sb: SupabaseClient): ShareClient {
     async insertLink({ token, tripId, snapshot }) {
       const userId = await currentUserId(sb);
       if (!userId) throw new Error("not signed in");
-      const { error } = await sb.from(SHARE_TABLE).insert({ token, user_id: userId, trip_id: tripId, snapshot });
+      const { error } = await sb.from(SHARE_TABLE).insert({ token, user_id: userId, trip_id: tripId, snapshot, expires_at: shareLinkExpiry() });
       if (error) throw new Error(error.message);
     },
     async updateSnapshot(token: string, snapshot: SharedTripSnapshot) {
-      const { error } = await sb.from(SHARE_TABLE).update({ snapshot }).eq("token", token);
+      const { error } = await sb.from(SHARE_TABLE).update({ snapshot, expires_at: shareLinkExpiry() }).eq("token", token);
       if (error) throw new Error(error.message);
     },
     async revokeLink(token) {
-      const { error } = await sb.from(SHARE_TABLE).update({ revoked: true }).eq("token", token);
+      // מחיקה מלאה (לא רק revoked=true): תמונת-המצב לא נשארת בשרת אחרי הביטול.
+      const { error } = await sb.from(SHARE_TABLE).delete().eq("token", token);
+      if (error) throw new Error(error.message);
+    },
+    async revokeLinksForTrip(tripId) {
+      const { error } = await sb.from(SHARE_TABLE).delete().eq("trip_id", tripId);
       if (error) throw new Error(error.message);
     },
   };
+}
+
+/**
+ * "מחיקת כל הנתונים" עם גיבוי בענן: מסמן כל שורה של המשתמש כמחוקה (כך שגם
+ * מפתחות שקיימים רק בענן, ולא במכשיר הזה, לא יחזרו, והמחיקה תגיע לכל
+ * המכשירים המחוברים) ומוחק את קישורי השיתוף. ר' dp_kv_delete_all ב-SQL.
+ */
+export async function deleteAllCloudData(sb: SupabaseClient): Promise<void> {
+  const { error } = await sb.rpc("dp_kv_delete_all");
+  if (error) throw new Error(error.message);
+}
+
+/** מזהה המשתמש המחובר לענן כרגע, או null (מקומי, בלי בקשת רשת). */
+export function cloudUserId(sb: SupabaseClient): Promise<string | null> {
+  return currentUserId(sb);
 }

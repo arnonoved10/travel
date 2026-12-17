@@ -17,10 +17,16 @@ export const SYNC_KEY_PREFIX = "design-preview-";
 export const SYNC_META_KEY = "design-preview-sync-meta-v1";
 /** מצב-הסנכרון של המכשיר: איזה משתמש סונכרן ומתי (ר' engine.ts). */
 export const SYNC_STATE_KEY = "design-preview-sync-state-v1";
+/** "הבסיס" למיזוג תלת-כיווני: hash לכל רשומה כפי שסונכרנה לאחרונה (ר' merge.ts). */
+export const SYNC_BASE_KEY = "design-preview-sync-base-v1";
+/** טיולים שנמחקו וקישורי השיתוף שלהם עוד לא בוטלו בענן (ר' cloud-sync-runner.tsx). */
+export const SHARE_REVOKE_QUEUE_KEY = "design-preview-share-revoke-queue-v1";
 
 /** מפתחות שנשארים במכשיר בלבד — עם הסיבה לכל אחד. */
 export const DEVICE_ONLY_KEYS: readonly { key: string; reason: string }[] = [
   { key: SYNC_META_KEY, reason: "מטא-הסנכרון עצמו (זמני-שינוי של המכשיר הזה) — סנכרון שלו היה מעגלי" },
+  { key: SYNC_BASE_KEY, reason: "הבסיס למיזוג של המכשיר הזה (מה הוא ראה בסנכרון האחרון) — שונה בכל מכשיר" },
+  { key: SHARE_REVOKE_QUEUE_KEY, reason: "תור ביטול קישורי-שיתוף של טיולים שנמחקו במכשיר הזה — פעולה ממתינה מקומית" },
   { key: SYNC_STATE_KEY, reason: "איזה משתמש סונכרן במכשיר הזה ומתי — מידע של המכשיר בלבד" },
   { key: "design-preview-wallet-geo-country-v1", reason: "מדינה שזוהתה ממיקום ה-GPS של המכשיר הזה — במכשיר אחר המיקום שונה" },
   { key: "design-preview-trip-scope-migrated-v1", reason: "סמן מיגרציה חד-פעמית שרצה על הנתונים של המכשיר הזה; סנכרון שלו היה מונע מיגרציה במכשיר אחר" },

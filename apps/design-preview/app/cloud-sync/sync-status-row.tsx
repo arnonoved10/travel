@@ -10,6 +10,7 @@ import { COLOR } from "../shared";
 export const CLOUD_NOT_CONFIGURED_MESSAGE = "גיבוי וסנכרון בענן דורשים חיבור לענן, שעדיין לא הוגדר באפליקציה. בינתיים כל הנתונים נשמרים רק במכשיר הזה.";
 
 const SERVER_STATUS: SyncStatus = { state: "idle" };
+const DEFERRED_MESSAGE = "יש עדכונים מהענן — הם ייכנסו כשתסיימו למלא את הטופס הפתוח.";
 
 function fmtTime(ms: number): string {
   return new Date(ms).toLocaleString("he-IL", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -26,6 +27,8 @@ function describe(status: SyncStatus, configured: boolean, lastSyncedAt: number 
       return { text: `סונכרן לאחרונה: ${fmtTime(status.at)}`, tone: "muted" };
     case "error":
       return { text: status.message, tone: "danger" };
+    case "deferred":
+      return { text: DEFERRED_MESSAGE, tone: "muted" };
     default:
       return { text: lastSyncedAt ? `סונכרן לאחרונה: ${fmtTime(lastSyncedAt)}` : "טרם סונכרן", tone: "muted" };
   }
@@ -53,6 +56,7 @@ export function CloudBackupRow({ showToast }: { showToast: (message: string) => 
     if (result.state === "ok") showToast(result.pulled || result.pushed ? `הסנכרון הושלם (${result.pushed} נשלחו, ${result.pulled} התקבלו)` : "הכול מסונכרן");
     else if (result.state === "signed-out") showToast("צריך להתחבר לחשבון כדי לסנכרן");
     else if (result.state === "error") showToast(result.message);
+    else if (result.state === "deferred") showToast(DEFERRED_MESSAGE);
   }
 
   const { text, tone } = describe(status, configured, lastSyncedAt);

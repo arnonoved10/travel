@@ -47,6 +47,7 @@ export function PasswordField({
       <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
         <input
           type={isVisible ? "text" : "password"}
+          aria-label={label}
           required
           minLength={minLength}
           autoComplete={autoComplete}

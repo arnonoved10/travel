@@ -138,7 +138,7 @@ export default function RoutePreviewScreen() {
                       justifyContent: "center",
                       fontSize: "11px",
                       fontWeight: 800,
-                      color: COLOR.purple,
+                      color: COLOR.purpleText,
                       flexShrink: 0,
                     }}
                   >
@@ -200,7 +200,7 @@ export default function RoutePreviewScreen() {
                     borderRadius: "999px",
                     background: "rgba(138,90,223,0.14)",
                     border: `1px solid ${COLOR.purple}40`,
-                    color: COLOR.purple,
+                    color: COLOR.purpleText,
                     fontSize: "10.5px",
                     fontWeight: 700,
                     cursor: "pointer",

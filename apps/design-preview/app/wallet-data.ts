@@ -308,7 +308,10 @@ export function notifyStorageFailure(message?: string) {
  * טיסה/שעת-המראה) לא הופיעה בכרטיס "הטיסה שלי" בדף הבית עד רענון-דף מלא. */
 export const LOCAL_DATA_CHANGED_EVENT = "design-preview-local-data-changed";
 
-export function saveJSON(key: string, value: unknown) {
+/** asDefault: הכתיבה היא השלמת ברירת-מחדל שהאפליקציה עשתה בעצמה (לא פעולת
+ * משתמש) — בסנכרון לענן היא לעולם לא דורסת ערך אמיתי (ר' cloud-sync/meta.ts).
+ * בלי ענן אין לה שום השפעה. */
+export function saveJSON(key: string, value: unknown, options: { asDefault?: boolean } = {}) {
   try {
     const next = JSON.stringify(value);
     const prev = localStorage.getItem(key);
@@ -316,11 +319,20 @@ export function saveJSON(key: string, value: unknown) {
     // חתימת-זמן לסנכרון בענן (ר' cloud-sync/meta.ts) — רק כשהערך באמת השתנה:
     // כמה מסכים שומרים מחדש את אותו ערך בכל טעינה, וחתימה על כך הייתה
     // "מנצחת" בטעות עריכה אמיתית ממכשיר אחר.
-    if (prev !== next) stampLocalChange(key, false, Date.now(), { created: prev === null });
+    if (prev !== next) stampLocalChange(key, false, Date.now(), { created: prev === null, asDefault: options.asDefault, value, prevValue: options.asDefault ? parseOrUndefined(prev) : undefined });
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(LOCAL_DATA_CHANGED_EVENT, { detail: { key } }));
   } catch (err) {
     console.error(`saveJSON failed for key "${key}":`, err);
     notifyStorageFailure();
+  }
+}
+
+function parseOrUndefined(raw: string | null): unknown {
+  if (raw == null) return undefined;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
   }
 }
 
@@ -329,7 +341,7 @@ export function saveJSON(key: string, value: unknown) {
 export function setStoredRaw(key: string, raw: string) {
   const prev = localStorage.getItem(key);
   localStorage.setItem(key, raw);
-  if (prev !== raw) stampLocalChange(key, false, Date.now(), { created: prev === null });
+  if (prev !== raw) stampLocalChange(key, false, Date.now(), { created: prev === null, value: prev === null ? parseOrUndefined(raw) : undefined });
 }
 
 /** מחיקת מפתח — במקום localStorage.removeItem ישיר, כדי שהמחיקה תיחתם

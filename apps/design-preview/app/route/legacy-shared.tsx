@@ -22,12 +22,13 @@ export const LEGACY_COLOR = {
   cardBorder: "rgba(120, 150, 200, 0.16)",
   turquoise: "#43d6aa",
   purple: "#8a5adf",
+  purpleText: "#a07ceb",
   purpleDeep: "#6642b9",
   blueGlow: "rgba(59,130,246,0.16)",
   purpleGlow: "rgba(138,90,223,0.2)",
   textPrimary: "#f4f6fb",
   textSecondary: "#9aa3bd",
-  textMuted: "#6b7290",
+  textMuted: "#848cab",
   danger: "#ef6f61",
   warning: "#f5a544",
   success: "#43d6aa",
@@ -269,7 +270,7 @@ export function LegacyBottomNav({ active }: { active: "home" | "route" | "planne
             >
               <item.icon color={iconColor} size={21} />
             </span>
-            <span style={{ fontSize: "10px", fontWeight: isActive ? 700 : 500, color: iconColor }}>{item.label}</span>
+            <span style={{ fontSize: "10px", fontWeight: isActive ? 700 : 500, color: isActive ? LEGACY_COLOR.purpleText : iconColor }}>{item.label}</span>
           </Link>
         );
       })}

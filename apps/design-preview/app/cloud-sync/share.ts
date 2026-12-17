@@ -214,7 +214,16 @@ export interface ShareClient {
   findActiveLink(tripId: string): Promise<ShareLink | null>;
   insertLink(row: { token: string; tripId: string; snapshot: SharedTripSnapshot }): Promise<void>;
   updateSnapshot(token: string, snapshot: SharedTripSnapshot): Promise<void>;
+  /** מוחק את השורה (כולל תמונת-המצב) — לא רק מסמן כמבוטל. */
   revokeLink(token: string): Promise<void>;
+  /** מוחק את כל קישורי השיתוף של טיול (במחיקת הטיול). */
+  revokeLinksForTrip(tripId: string): Promise<void>;
+}
+
+/** תוקף קישור שיתוף: נקבע ביצירה ומתחדש בכל עדכון תוכן (ר' expires_at ב-SQL). */
+export const SHARE_LINK_TTL_DAYS = 90;
+export function shareLinkExpiry(now: Date = new Date()): string {
+  return new Date(now.getTime() + SHARE_LINK_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
 }
 
 export type ShareResult = { ok: true; link: ShareLink | null } | { ok: false; message: string };
@@ -248,6 +257,17 @@ export async function createOrRefreshShareLink(client: ShareClient, tripId: stri
     return { ok: true, link: { token, createdAt: snapshot.sharedAt } };
   } catch (err) {
     return fail(err, "יצירת הקישור נכשלה");
+  }
+}
+
+/** מחיקת טיול → מחיקת כל קישורי השיתוף שלו בענן. */
+export async function revokeTripShareLinks(client: ShareClient, tripId: string): Promise<ShareResult> {
+  try {
+    if (!(await client.getUserId())) return { ok: false, message: "לא מחובר לחשבון — הקישורים יבוטלו בהתחברות הבאה." };
+    await client.revokeLinksForTrip(tripId);
+    return { ok: true, link: null };
+  } catch (err) {
+    return fail(err, "ביטול קישורי השיתוף של הטיול נכשל");
   }
 }
 

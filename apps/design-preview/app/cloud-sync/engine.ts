@@ -1,14 +1,18 @@
 import { isSyncableKey, SYNC_STATE_KEY } from "./keys";
-import { mergeEntries, type LocalEntry, type RemoteRow } from "./merge";
-import { onLocalWrite, readSyncMeta, writeSyncMeta } from "./meta";
+import { mergeEntries, recordHashes, sameValue, type LocalEntry, type RemoteRow } from "./merge";
+import { onLocalWrite, readSyncBase, readSyncMeta, writeSyncBase, writeSyncMeta } from "./meta";
 
 /**
  * מנוע סנכרון "מראה מפתח-ערך": כל מפתח localStorage מסונכרן הוא שורה אחת
  * ב-dp_user_kv. הלקוח (Supabase או זיוף בבדיקות) מוזרק דרך CloudSyncClient.
  *
- * syncNow: משיכה → מיזוג → דחיפה → החלה מקומית → שמירת מצב. הדחיפה לפני
- * ההחלה בכוונה: אם הרשת נופלת באמצע, שום דבר מקומי לא השתנה. לעולם לא זורק —
- * מחזיר SyncStatus.
+ * syncNow: משיכה → מיזוג → דחיפה → החלה מקומית → עדכון "הבסיס" → שמירת מצב.
+ * הדחיפה לפני ההחלה בכוונה: אם הרשת נופלת באמצע, שום דבר מקומי לא השתנה.
+ * לעולם לא זורק — מחזיר SyncStatus.
+ *
+ * הבסיס (meta.ts, readSyncBase) מתעדכן רק למפתחות שבסוף הסנכרון זהים במכשיר
+ * ובענן — כך שינוי מקומי שהשרת דחה (מכשיר אחר כתב באמצע) או שלא הוחל (המשתמש
+ * ערך באמצע) נשאר "שינוי מול הבסיס" וממוזג בסנכרון הבא, ולא נבלע בשקט.
  */
 
 export interface CloudSyncClient {
@@ -16,8 +20,9 @@ export interface CloudSyncClient {
   getUserId(): Promise<string | null>;
   /** כל השורות של המשתמש (כולל tombstones). */
   pullAll(): Promise<RemoteRow[]>;
-  /** upsert; השרת מתעלם משורה שזמנה ישן משל השורה הקיימת. */
-  push(rows: RemoteRow[]): Promise<void>;
+  /** upsert; השרת מתעלם משורה שזמנה ישן משל השורה הקיימת. מחזיר את
+   * המפתחות שנכתבו בפועל (void = כולם). */
+  push(rows: RemoteRow[]): Promise<string[] | void>;
 }
 
 export type SyncStatus =
@@ -25,6 +30,8 @@ export type SyncStatus =
   | { state: "not-configured" }
   | { state: "signed-out" }
   | { state: "syncing" }
+  /** יש שינויים מהענן, והמשתמש באמצע מילוי טופס — יוחלו כשיסיים. */
+  | { state: "deferred" }
   | { state: "ok"; at: number; pulled: number; pushed: number }
   | { state: "error"; reason: "different-user" | "offline" | "failed"; message: string; at: number };
 
@@ -38,6 +45,14 @@ export interface SyncEnv {
   now?: () => number;
   /** נקרא אחרי החלת שינויים מהענן (ברירת מחדל: LOCAL_DATA_CHANGED_EVENT). */
   onApplied?: (keys: string[]) => void;
+  /** האם מותר עכשיו להחיל שינויים מהענן (false = המשתמש באמצע טופס). */
+  canApply?: () => boolean;
+}
+
+let defaultEnv: SyncEnv = {};
+/** ברירות-מחדל לכל קריאה ל-syncNow (גם מכפתור "סנכרן עכשיו") — נקבע ב-runner. */
+export function configureSyncEnv(env: SyncEnv) {
+  defaultEnv = env;
 }
 
 // אותו שם-אירוע כמו LOCAL_DATA_CHANGED_EVENT ב-wallet-data.ts — מחרוזת
@@ -115,7 +130,9 @@ export function collectLocal(store: Storage): Map<string, LocalSnapshotItem> {
       continue; // ערך שאינו JSON (לא נכתב דרך saveJSON) — לא מסונכרן
     }
     const m = meta[key];
-    out.set(key, { entry: { value, updatedAt: m?.t ?? 0, deleted: false }, raw, metaT: m?.t });
+    const entry: LocalEntry = { value, updatedAt: m?.t ?? 0, deleted: false };
+    if (m?.def) entry.isDefault = true;
+    out.set(key, { entry, raw, metaT: m?.t });
   }
   for (const [key, m] of Object.entries(meta)) {
     if (!m.d || out.has(key) || !isSyncableKey(key)) continue;
@@ -129,23 +146,41 @@ export function collectLocal(store: Storage): Map<string, LocalSnapshotItem> {
 function hebrewError(err: unknown): SyncStatus & { state: "error" } {
   const offline = typeof navigator !== "undefined" && navigator.onLine === false;
   const detail = err instanceof Error ? err.message : String(err);
+  if (detail.includes("dp_quota_exceeded")) {
+    return { state: "error", reason: "failed", message: "נגמר המקום בגיבוי בענן (יותר מדי נתונים בחשבון). הנתונים במכשיר לא נפגעו, אבל השינויים האחרונים לא גובו.", at: Date.now() };
+  }
   return offline
     ? { state: "error", reason: "offline", message: "אין חיבור לאינטרנט — הנתונים יסונכרנו כשהחיבור יחזור.", at: Date.now() }
     : { state: "error", reason: "failed", message: `הסנכרון נכשל (${detail}). הנתונים במכשיר לא נפגעו.`, at: Date.now() };
 }
 
-async function runSync(client: CloudSyncClient, env: SyncEnv): Promise<SyncStatus> {
+interface RunResult {
+  status: SyncStatus;
+  /** השרת דחה חלק מהשורות (מכשיר אחר כתב באמצע) — צריך סנכרון נוסף. */
+  resync?: boolean;
+}
+
+function parseRaw(raw: string | null): { ok: true; value: unknown } | { ok: false } {
+  if (raw == null) return { ok: false };
+  try {
+    return { ok: true, value: JSON.parse(raw) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+async function runSync(client: CloudSyncClient, env: SyncEnv): Promise<RunResult> {
   const store = env.storage ?? (typeof localStorage !== "undefined" ? localStorage : undefined);
   const now = env.now ?? Date.now;
-  if (!store) return { state: "not-configured" };
+  if (!store) return { status: { state: "not-configured" } };
   try {
     const userId = await client.getUserId();
-    if (!userId) return { state: "signed-out" };
+    if (!userId) return { status: { state: "signed-out" } };
 
     const device = readSyncDeviceState(store);
     if (device.userId && device.userId !== userId) {
       // הנתונים במכשיר שייכים לחשבון אחר — מיזוג היה מערבב נתונים פרטיים של שני אנשים.
-      return { state: "error", reason: "different-user", message: "המכשיר הזה כבר מסונכרן עם חשבון אחר, ולכן הגיבוי לענן מושבת בו כדי לא לערבב נתונים.", at: now() };
+      return { status: { state: "error", reason: "different-user", message: "המכשיר הזה כבר מסונכרן עם חשבון אחר, ולכן הגיבוי לענן מושבת בו כדי לא לערבב נתונים.", at: now() } };
     }
     const firstSync = !device.userId;
 
@@ -153,16 +188,31 @@ async function runSync(client: CloudSyncClient, env: SyncEnv): Promise<SyncStatu
     const remote = await client.pullAll();
     const localEntries = new Map<string, LocalEntry>();
     for (const [k, item] of snapshot) localEntries.set(k, item.entry);
-    const { toPushRemote, toApplyLocal } = mergeEntries(localEntries, remote, { firstSync, now: now() });
+    const { toPushRemote, toApplyLocal } = mergeEntries(localEntries, remote, { firstSync, now: now(), bases: readSyncBase(store) });
 
-    if (toPushRemote.length) await client.push(toPushRemote);
+    // יש מה להחיל, אבל המשתמש באמצע טופס: לא דוחפים ולא מחילים כלום עכשיו
+    // (מסך פתוח עם נתונים ישנים בזיכרון היה דורס את מה שנמשך). ננסה שוב אחר כך.
+    if (toApplyLocal.length && env.canApply && !env.canApply()) return { status: { state: "deferred" } };
 
-    // מכאן — רק כתיבות מקומיות (אחרי שהענן עודכן בהצלחה).
+    let accepted: Set<string> | null = null;
+    if (toPushRemote.length) {
+      const written = await client.push(toPushRemote);
+      if (Array.isArray(written)) accepted = new Set(written);
+    }
+    const isAccepted = (key: string) => accepted === null || accepted.has(key);
+    const rejected = toPushRemote.filter((row) => !isAccepted(row.key)).map((row) => row.key);
+
+    // מכאן — רק כתיבות מקומיות, סינכרוניות (אחרי שהענן עודכן בהצלחה).
     const storedMeta = readSyncMeta(store); // מה שבאמת שמור עכשיו — לבדיקת "שונה בזמן הסנכרון"
     const meta = { ...storedMeta };
+    // מה שיש עכשיו בענן לכל מפתח, לפי מה שידוע לנו.
+    const finalRemote = new Map<string, RemoteRow>();
+    for (const row of remote) finalRemote.set(row.key, row);
     for (const row of toPushRemote) {
+      if (!isAccepted(row.key)) continue; // נדחה — המטא והבסיס לא מתקדמים, הסנכרון הבא ימזג
+      finalRemote.set(row.key, row);
       const cur = meta[row.key];
-      if (!cur || cur.t < row.updatedAt) meta[row.key] = row.deleted ? { t: row.updatedAt, d: true } : { t: row.updatedAt };
+      if (!cur || cur.t < row.updatedAt) meta[row.key] = row.deleted ? { t: row.updatedAt, d: true } : row.isDefault ? { t: row.updatedAt, def: true } : { t: row.updatedAt };
     }
 
     const applied: string[] = [];
@@ -175,19 +225,47 @@ async function runSync(client: CloudSyncClient, env: SyncEnv): Promise<SyncStatu
         meta[item.key] = { t: item.updatedAt, d: true };
       } else {
         store.setItem(item.key, JSON.stringify(item.value));
-        meta[item.key] = { t: item.updatedAt };
+        meta[item.key] = item.isDefault ? { t: item.updatedAt, def: true } : { t: item.updatedAt };
       }
       applied.push(item.key);
     }
+
+    // הבסיס: רק למפתחות שבסוף זהים במכשיר ובענן.
+    const base = readSyncBase(store);
+    for (const [key, row] of finalRemote) {
+      if (!isSyncableKey(key)) continue;
+      const raw = store.getItem(key);
+      if (row.deleted) {
+        if (raw == null) delete base[key];
+        continue;
+      }
+      const parsed = parseRaw(raw);
+      if (!parsed.ok || !sameValue(parsed.value, row.value)) continue;
+      const hashes = recordHashes(row.value);
+      if (hashes) base[key] = { h: hashes };
+      else delete base[key];
+      // הערך כבר זהה לענן — כבר לא "ברירת-מחדל שלא ראתה את הענן".
+      if (!row.isDefault && meta[key]?.def) meta[key] = { t: meta[key]!.t };
+    }
+    writeSyncBase(base, store);
     writeSyncMeta(meta, store);
     const at = now();
     writeSyncDeviceState(store, { userId, lastSyncedAt: at });
     if (applied.length) (env.onApplied ?? defaultOnApplied)(applied);
-    return { state: "ok", at, pulled: applied.length, pushed: toPushRemote.length };
+    return { status: { state: "ok", at, pulled: applied.length, pushed: toPushRemote.length - rejected.length }, resync: rejected.length > 0 };
   } catch (err) {
     console.error("cloud sync failed:", err);
-    return hebrewError(err);
+    return { status: hebrewError(err) };
   }
+}
+
+/** שורות שנדחו → סנכרון נוסף (משיכה של מה שהמכשיר האחר כתב + מיזוג). */
+const MAX_RESYNC = 3;
+
+async function runSyncWithRetries(client: CloudSyncClient, env: SyncEnv): Promise<SyncStatus> {
+  let result = await runSync(client, env);
+  for (let i = 0; i < MAX_RESYNC && result.resync; i++) result = await runSync(client, env);
+  return result.status;
 }
 
 let inFlight: Promise<SyncStatus> | null = null;
@@ -200,7 +278,7 @@ let queued: Promise<SyncStatus> | null = null;
 export function syncNow(client: CloudSyncClient, env: SyncEnv = {}): Promise<SyncStatus> {
   if (!inFlight) {
     setSyncStatus({ state: "syncing" });
-    inFlight = runSync(client, env).then((status) => {
+    inFlight = runSyncWithRetries(client, { ...defaultEnv, ...env }).then((status) => {
       inFlight = null;
       setSyncStatus(status);
       return status;
@@ -244,19 +322,41 @@ export interface AutoSyncOptions {
   /** מנוי לשינויי התחברות; cb(true) בכל פעם שיש משתמש מחובר. */
   subscribeAuth: (cb: (signedIn: boolean) => void) => () => void;
   debounceMs?: number;
-  /** לאירוע "online" (ברירת מחדל: window). */
+  /** לאירועי "online" ו-"focus" (ברירת מחדל: window). */
   eventTarget?: EventTarget;
+  /** לאירוע "visibilitychange" (ברירת מחדל: document). */
+  visibilityTarget?: EventTarget;
+  /** האם הדף גלוי (ברירת מחדל: document.visibilityState). */
+  isVisible?: () => boolean;
+  /** משיכה מחזורית כשהדף גלוי (ברירת מחדל: 5 דקות; 0 = כבוי). */
+  periodicMs?: number;
+  /** מרווח מינימלי בין משיכות בחזרה לחזית (ברירת מחדל: 30 שניות). */
+  focusThrottleMs?: number;
+  /** ניסיון חוזר כשההחלה נדחתה כי המשתמש באמצע טופס (ברירת מחדל: 5 שניות). */
+  deferRetryMs?: number;
   env?: SyncEnv;
 }
 
 /**
- * משיכה בהתחברות ובחזרת רשת, ודחיפה מושהית אחרי כל שינוי מקומי — רק כשיש
+ * משיכה בהתחברות, בחזרת רשת, בחזרה לאפליקציה (focus / visibilitychange)
+ * ומחזורית מתונה כשהדף גלוי; דחיפה מושהית אחרי כל שינוי מקומי — רק כשיש
  * משתמש מחובר. מחזיר פונקציית ניקוי.
  */
 export function startAutoSync(client: CloudSyncClient, options: AutoSyncOptions): () => void {
   let signedIn = false;
+  let lastRunAt = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  const isVisible = options.isVisible ?? (() => typeof document === "undefined" || document.visibilityState !== "hidden");
   const run = () => {
-    if (signedIn) void syncNow(client, options.env);
+    if (!signedIn) return;
+    lastRunAt = Date.now();
+    void syncNow(client, options.env).then((status) => {
+      if (status.state !== "deferred" || retryTimer) return;
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        run();
+      }, options.deferRetryMs ?? 5000);
+    });
   };
   const debouncer = createDebouncer(run, options.debounceMs ?? 4000);
 
@@ -273,13 +373,30 @@ export function startAutoSync(client: CloudSyncClient, options: AutoSyncOptions)
     if (signedIn) debouncer.trigger();
   });
   const target = options.eventTarget ?? (typeof window !== "undefined" ? window : undefined);
+  const visibilityTarget = options.visibilityTarget ?? (typeof document !== "undefined" ? document : undefined);
   const onOnline = () => run();
+  const onForeground = () => {
+    if (isVisible() && Date.now() - lastRunAt >= (options.focusThrottleMs ?? 30_000)) run();
+  };
   target?.addEventListener("online", onOnline);
+  target?.addEventListener("focus", onForeground);
+  visibilityTarget?.addEventListener("visibilitychange", onForeground);
+  const periodicMs = options.periodicMs ?? 5 * 60_000;
+  const periodic =
+    periodicMs > 0
+      ? setInterval(() => {
+          if (isVisible()) run();
+        }, periodicMs)
+      : null;
 
   return () => {
     unsubscribeAuth();
     unsubscribeWrites();
     debouncer.cancel();
+    if (retryTimer) clearTimeout(retryTimer);
+    if (periodic) clearInterval(periodic);
     target?.removeEventListener("online", onOnline);
+    target?.removeEventListener("focus", onForeground);
+    visibilityTarget?.removeEventListener("visibilitychange", onForeground);
   };
 }

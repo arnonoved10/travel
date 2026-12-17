@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialog } from "./use-dialog";
 import { useEffect, useRef, useState } from "react";
 import { askAssistantAction, type AssistantAttachment } from "./ai-actions";
 import { COLOR, SPACE, RADIUS, NAV_HEIGHT, AI_BUTTON_SIZE, SparkleIcon, MicIcon, CameraIcon, AttachIcon, SendIcon, CloseIcon } from "./design-system";
@@ -55,6 +56,7 @@ export function PendingActionPreview({ action }: { action: PendingAction }) {
 
 export function AIAssistant() {
   const [open, setOpen] = useState(false);
+  const dialogRef = useDialog(() => setOpen(false), open);
   const [text, setText] = useState("");
   const [items, setItems] = useState<ChatItem[]>([]);
   const [sending, setSending] = useState(false);
@@ -151,7 +153,7 @@ export function AIAssistant() {
       {open ? (
         <div style={{ position: "fixed", inset: 0, zIndex: 50, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
           <div onClick={() => setOpen(false)} style={{ position: "absolute", inset: 0, background: "rgba(2,13,31,0.7)" }} />
-          <div
+          <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="עוזר הטיול" tabIndex={-1}
             style={{
               position: "relative",
               width: "100%",

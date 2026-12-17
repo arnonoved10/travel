@@ -16,10 +16,10 @@ export const COLOR = {
   card: "#07172D",
   cardElevated: "#0B1D36",
   primary: "#7C3AED",
-  primaryLight: "#A855F7",
+  primaryLight: "#B47BF9", // הובהר מ-#A855F7 לניגודיות 4.5:1 על רקע כהה
   success: "#34D399",
   warning: "#F59E0B",
-  danger: "#EF4444",
+  danger: "#F25C5C", // הובהר מ-#EF4444 לניגודיות 4.5:1
   textPrimary: "#F8FAFC",
   textSecondary: "#94A3B8",
   border: "#1E3A5F",

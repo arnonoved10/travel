@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialog } from "../../use-dialog";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ScreenShell, ScreenHeader, Card, ElevatedCard, Badge, PrimaryButton, DangerButton, Field, Money, COLOR, SPACE, ShareIcon, SuitcaseIcon, CalendarIcon, ProfileIcon, ChevronIcon, inputStyle } from "../../design-system";
@@ -250,10 +251,11 @@ function DuplicateTripSheet({ trip, onClose, onCreate }: { trip: DemoTrip; onClo
     ? countOutOfRange(shiftTripContent(content.stops, content.activities, diffDaysISO(trip.startDate, range.start), (p) => p), range.start, range.end)
     : null;
 
+  const dialogRef = useDialog(onClose);
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div onClick={onClose} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.6)" }} />
-      <div role="dialog" aria-modal="true" aria-label="שכפול טיול" style={{ position: "relative", width: "100%", maxWidth: "480px", background: "#0e1930", borderTop: "1px solid rgba(120,150,200,0.2)", borderTopLeftRadius: "20px", borderTopRightRadius: "20px", padding: "16px", maxHeight: "85vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: SPACE.md }}>
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="שכפול טיול" style={{ position: "relative", width: "100%", maxWidth: "480px", background: "#0e1930", borderTop: "1px solid rgba(120,150,200,0.2)", borderTopLeftRadius: "20px", borderTopRightRadius: "20px", padding: "16px", maxHeight: "85vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: SPACE.md }}>
         <div style={{ fontSize: "15px", fontWeight: 800, color: "#f4f6fb" }}>שכפול הטיול</div>
         <div style={{ fontSize: "12.5px", color: COLOR.textSecondary, lineHeight: 1.6 }}>
           ייווצר טיול חדש בשם <strong style={{ color: COLOR.textPrimary }}>עותק של {trip.name}</strong> עם אותו יעד ונוסעים, {content.stops.length} תחנות ופעילויות ב-{activityDays} ימים — מוזזים לתאריכים החדשים.
@@ -310,10 +312,11 @@ function EditTripDetailsSheet({ trip, onClose, onSave }: { trip: DemoTrip; onClo
 
   const canSave = name.trim().length > 0 && !!countryCode && Number(adults) >= 1;
 
+  const dialogRef = useDialog(onClose);
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div onClick={onClose} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.6)" }} />
-      <div style={{ position: "relative", width: "100%", maxWidth: "480px", background: "#0e1930", borderTop: "1px solid rgba(120,150,200,0.2)", borderTopLeftRadius: "20px", borderTopRightRadius: "20px", padding: "16px", maxHeight: "85vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: SPACE.md }}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={"עריכת פרטי הטיול"} tabIndex={-1} style={{ position: "relative", width: "100%", maxWidth: "480px", background: "#0e1930", borderTop: "1px solid rgba(120,150,200,0.2)", borderTopLeftRadius: "20px", borderTopRightRadius: "20px", padding: "16px", maxHeight: "85vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: SPACE.md }}>
         <div style={{ fontSize: "15px", fontWeight: 800, color: "#f4f6fb" }}>עריכת פרטי הטיול</div>
         <Field label="שם הטיול">
           <input value={name} onChange={(e) => setName(e.target.value)} style={inputStyle} />

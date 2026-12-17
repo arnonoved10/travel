@@ -17,3 +17,12 @@ body {
   width: 32px;
   height: 32px;
 }
+
+/* סימון פוקוס בניווט מקלדת בלבד (לא מופיע במגע/עכבר) — WCAG 2.4.7 */
+:focus-visible {
+  outline: 2px solid #b47bf9;
+  outline-offset: 2px;
+}
+[role="dialog"]:focus-visible {
+  outline: none;
+}

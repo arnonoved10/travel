@@ -27,6 +27,7 @@ import {
   defaultCurrencyPriority,
   tripScopedKey,
   notifyStorageFailure,
+  LOCAL_DATA_CHANGED_EVENT,
   applyBalanceDeltas,
   editBalanceDeltas,
   expenseBalanceDeltas,
@@ -94,8 +95,12 @@ export function useWalletStore() {
     setToast(null);
   }
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from localStorage after mount; reading it during render breaks SSR hydration
+  // מטבעות-הבסיס שנוספו אוטומטית (יתרה 0) נשמרים כ"ברירת מחדל": בסנכרון לענן
+  // הם לעולם לא דורסים יתרה אמיתית ממכשיר אחר (ר' cloud-sync/meta.ts). בלי ענן
+  // אין לדגל שום השפעה.
+  const balancesDefaultWrite = useRef(false);
+
+  function hydrateFromStorage() {
     setBalances(loadJSON(tripScopedKey(SK.balances, tripId), INITIAL_BALANCES));
     setExpenses(loadJSON(tripScopedKey(SK.expenses, tripId), INITIAL_EXPENSES));
     setCards(loadJSON(tripScopedKey(SK.cards, tripId), INITIAL_CARDS));
@@ -108,12 +113,30 @@ export function useWalletStore() {
     setManualCountryCode(loadJSON<string | null>(tripScopedKey(SK.manualCountry, tripId), null));
     setGeoCountryCode(loadJSON<string | null>(tripScopedKey(SK.geoCountry, tripId), null));
     setTripCountryCode(activeTrip()?.countryCode ?? null);
+  }
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from localStorage after mount; reading it during render breaks SSR hydration
+    hydrateFromStorage();
     setHydrated(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // סנכרון הענן החיל שינויים (במסך הזה או בלשונית אחרת) — טוענים מחדש מהאחסון,
+  // כדי שהמצב הישן בזיכרון לא ייכתב מעל מה שנמשך. האירוע נשלח רק מהסנכרון
+  // (detail.key === "cloud-sync"), ולכן בלי ענן ההתנהגות לא משתנה.
+  useEffect(() => {
+    function onCloudApplied(e: Event) {
+      if ((e as CustomEvent<{ key?: string }>).detail?.key !== "cloud-sync") return;
+      hydrateFromStorage();
+    }
+    window.addEventListener(LOCAL_DATA_CHANGED_EVENT, onCloudApplied);
+    return () => window.removeEventListener(LOCAL_DATA_CHANGED_EVENT, onCloudApplied);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     if (!hydrated) return;
-    saveJSON(tripScopedKey(SK.balances, tripId), balances);
+    saveJSON(tripScopedKey(SK.balances, tripId), balances, { asDefault: balancesDefaultWrite.current });
+    balancesDefaultWrite.current = false;
   }, [balances, hydrated, tripId]);
   useEffect(() => {
     if (!hydrated) return;
@@ -177,10 +200,11 @@ export function useWalletStore() {
   useEffect(() => {
     if (!hydrated) return;
     const baseline = defaultCurrencyPriority(localCurrency.currencyCode);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- baseline currencies depend on localCurrency, known only after hydration
+    // (setState כאן תקין: המטבעות תלויים ב-localCurrency, שידוע רק אחרי ההידרציה)
     setBalances((prev) => {
       const missing = baseline.filter((code) => !prev.some((b) => b.code === code));
       if (missing.length === 0) return prev;
+      balancesDefaultWrite.current = true;
       return [...prev, ...missing.map((code) => ({ code, balance: 0, spent: 0, lastUpdated: today() }))];
     });
   }, [localCurrency.currencyCode, hydrated]);
@@ -515,6 +539,16 @@ export function useWalletStore() {
     setCards((prev) => prev.map((c) => ({ ...c, isPrimary: c.id === id })));
     showToast("הכרטיס הוגדר כראשי");
   }
+  // נוסח אישור מחיקה: מזהיר כמה הוצאות/פיקדונות רשומים על הכרטיס. הקישור נשמר
+  // עליהם (כדי ש"בטל" יחזיר הכל), ואחרי המחיקה הם יוצגו כ"אשראי" כללי.
+  function cardDeleteConfirmText(id: string): string {
+    const card = cards.find((c) => c.id === id);
+    const name = card?.nickname ?? "";
+    const linked = expenses.filter((e) => e.cardId === id).length + deposits.filter((d) => d.cardId === id).length;
+    return linked > 0
+      ? `למחוק את הכרטיס "${name}"?\n${linked} פעולות רשומות על הכרטיס הזה. הן יישארו בהיסטוריה, אבל יוצגו כתשלום באשראי בלי שם כרטיס.`
+      : `למחוק את הכרטיס "${name}"?`;
+  }
   function deleteCard(id: string) {
     const idx = cards.findIndex((c) => c.id === id);
     const card = cards[idx]!;
@@ -591,6 +625,7 @@ export function useWalletStore() {
     saveCard,
     setPrimaryCard,
     deleteCard,
+    cardDeleteConfirmText,
     totalConvertedToBase,
   };
 }

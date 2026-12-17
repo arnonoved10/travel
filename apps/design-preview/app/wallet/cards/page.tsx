@@ -79,7 +79,7 @@ function CreditCardsScreenInner() {
   }
 
   function handleDelete(c: CreditCardInfo) {
-    if (!confirm(`למחוק את הכרטיס "${c.nickname}"?`)) return;
+    if (!confirm(store.cardDeleteConfirmText(c.id))) return;
     store.deleteCard(c.id);
   }
 

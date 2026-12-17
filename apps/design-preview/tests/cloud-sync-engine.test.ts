@@ -62,21 +62,23 @@ afterEach(() => {
 describe("write path stamps modification times", () => {
   it("saveJSON stamps only when the value actually changed", () => {
     vi.spyOn(Date, "now").mockReturnValue(1000);
-    saveJSON(EXP, [{ id: "e1" }]); // יצירה ראשונה — זמן "זמני" נמוך
-    expect(readSyncMeta()[EXP]).toEqual({ t: 1 });
-    saveJSON(EXP, [{ id: "e1" }, { id: "e2" }]);
-    expect(readSyncMeta()[EXP]).toEqual({ t: 1000 });
+    saveJSON(EXP, [{ id: "e1" }]); // יצירה ראשונה — זמן אמיתי + דגל "ברירת מחדל" (לא זמן מזויף)
+    expect(readSyncMeta()[EXP]).toEqual({ t: 1000, def: true });
+    saveJSON(EXP, [{ id: "e1" }, { id: "e2" }]); // עריכה אמיתית — הדגל יורד; אותו מילישנייה → מונוטוני
+    expect(readSyncMeta()[EXP]).toEqual({ t: 1001 });
     vi.spyOn(Date, "now").mockReturnValue(2000);
     saveJSON(EXP, [{ id: "e1" }, { id: "e2" }]); // אותו ערך (שמירה-מחדש בטעינת מסך) — לא חותם
-    expect(readSyncMeta()[EXP]).toEqual({ t: 1000 });
+    expect(readSyncMeta()[EXP]).toEqual({ t: 1001 });
     saveJSON(EXP, [{ id: "e3" }]);
     expect(readSyncMeta()[EXP]).toEqual({ t: 2000 });
     vi.restoreAllMocks();
   });
-  it("re-creating a deleted key is stamped just after its own tombstone", () => {
+  it("re-creating a deleted key is stamped just after its own tombstone (monotonic), as a default", () => {
+    vi.spyOn(Date, "now").mockReturnValue(4000); // שעון שחזר אחורה
     stampLocalChange(EXP, true, 5000);
     saveJSON(EXP, ["again"]);
-    expect(readSyncMeta()[EXP]).toEqual({ t: 5001 });
+    vi.restoreAllMocks();
+    expect(readSyncMeta()[EXP]).toEqual({ t: 5001, def: true });
   });
   it("is monotonic when the device clock goes backwards", () => {
     stampLocalChange(EXP, false, 5000);

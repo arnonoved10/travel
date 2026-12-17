@@ -36,6 +36,8 @@ import { currentScopeTripId, resetAllTripScopedData } from "../trips-data";
 import { putImage, deleteImage, clearAllImages, PROFILE_PHOTO_ID } from "../image-store";
 import { useStoredImage } from "../use-stored-image";
 import { CloudBackupRow } from "../cloud-sync/sync-status-row";
+import { readSyncDeviceState } from "../cloud-sync/engine";
+import { cloudUserId, deleteAllCloudData, getCloudBrowserClient, isCloudConfigured } from "../cloud-sync/supabase-client";
 
 /**
  * מסך "עוד" (design-preview בלבד) — כל אפשרות מובילה לתת-מסך אמיתי
@@ -560,7 +562,7 @@ export function ProfileSection({ onBack, showToast }: { onBack: () => void; show
       <div style={{ fontSize: "10.5px", color: COLOR.textMuted }}>פרופיל מקומי להדגמה בלבד — אינו מחובר לחשבון המשתמש האמיתי או לשרת.</div>
       <div style={{ display: "flex", justifyContent: "center" }}>
         <div style={{ position: "relative" }}>
-          <button type="button" onClick={() => photoRef.current?.click()} style={{ width: "76px", height: "76px", borderRadius: "50%", overflow: "hidden", border: `2px solid ${COLOR.purple}`, background: "#0e1930", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
+          <button type="button" aria-label="החלפת תמונת הפרופיל" onClick={() => photoRef.current?.click()} style={{ width: "76px", height: "76px", borderRadius: "50%", overflow: "hidden", border: `2px solid ${COLOR.purple}`, background: "#0e1930", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
             {displayedPhoto ? <img src={displayedPhoto} alt="תמונת פרופיל" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <CameraIcon size={22} />}
           </button>
           {displayedPhoto ? (
@@ -674,8 +676,44 @@ export function SettingsSection({ onBack, showToast }: { onBack: () => void; sho
   // "מחיקת כל הנתונים שלי" אמורה להיות איפוס אמיתי-מלא, לא רק של מה שגלוי
   // כרגע. מפתחות-חשבון-גלובליים (מסמכים/פרופיל/הגדרות/קטגוריות) לא תלויי-
   // טיול — נמחקים כאן בנפרד.
+  const RESET_CONFIRM_TEXT = "למחוק את כל הנתונים באפליקציה (טיולים, ארנק, הוצאות, מסלול, הזמנות)? לא ניתן לבטל.";
   function resetDemoData() {
-    if (!confirm("למחוק את כל הנתונים באפליקציה (טיולים, ארנק, הוצאות, מסלול, הזמנות)? לא ניתן לבטל.")) return;
+    // בלי ענן — בדיוק ההתנהגות הקודמת (סינכרונית, אותו נוסח).
+    if (!isCloudConfigured()) {
+      if (!confirm(RESET_CONFIRM_TEXT)) return;
+      wipeLocalData();
+      return;
+    }
+    void resetWithCloud();
+  }
+  // עם ענן: המחיקה חייבת להגיע גם לענן — כולל מפתחות שקיימים רק בענן ולא
+  // במכשיר הזה (אחרת הם היו חוזרים בסנכרון הבא) — ולכל המכשירים המחוברים.
+  async function resetWithCloud() {
+    const sb = getCloudBrowserClient();
+    const userId = sb ? await cloudUserId(sb).catch(() => null) : null;
+    const syncedUser = readSyncDeviceState(localStorage).userId;
+    if (!userId && syncedUser) {
+      alert("המכשיר הזה מגובה בענן, אבל כרגע אינך מחובר/ת לחשבון. כדי שהמחיקה תגיע גם לענן ולשאר המכשירים, יש להתחבר ולנסות שוב.");
+      return;
+    }
+    // מחובר לחשבון שהמכשיר מסונכרן איתו (או שהמכשיר עוד לא סונכרן ויסונכרן איתו).
+    const cloudActive = Boolean(sb && userId && (!syncedUser || syncedUser === userId));
+    const text = cloudActive
+      ? `${RESET_CONFIRM_TEXT}\n\nהגיבוי בענן פעיל: הנתונים יימחקו גם מהענן ומכל המכשירים המחוברים לחשבון.`
+      : RESET_CONFIRM_TEXT;
+    if (!confirm(text)) return;
+    if (cloudActive && sb) {
+      try {
+        await deleteAllCloudData(sb);
+      } catch (err) {
+        console.error("deleteAllCloudData failed:", err);
+        alert("המחיקה מהענן נכשלה (אולי אין חיבור לאינטרנט), ולכן לא נמחק דבר. נסו שוב.");
+        return;
+      }
+    }
+    wipeLocalData();
+  }
+  function wipeLocalData() {
     resetAllTripScopedData();
     for (const key of [SK.documents, SK.profile, SK.settings, SK.customCategories]) removeStoredKey(key);
     // כל שאר נתוני האפליקציה (התראות שהוסתרו, העדפות תצוגה וכו׳) — חוץ

@@ -166,7 +166,7 @@ export default function CardDetailsScreen() {
       <PrimaryButton onClick={() => router.push("/wallet/expense/new")}>הוספת הוצאה על הכרטיס הזה</PrimaryButton>
       <DangerButton
         onClick={() => {
-          if (confirm(`למחוק את הכרטיס "${card.nickname}"?`)) {
+          if (confirm(store.cardDeleteConfirmText(card.id))) {
             store.deleteCard(card.id);
             router.push("/wallet/cards");
           }

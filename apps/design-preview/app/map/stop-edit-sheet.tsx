@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialog } from "../use-dialog";
 import { useEffect, useRef, useState } from "react";
 import { CountryPickerButton } from "../pickers";
 import { DateRangePicker } from "../date-range-picker";
@@ -139,10 +140,11 @@ export function MapStopEditSheet({
   const dateLabel = startDate && endDate ? `${fmt(startDate)} - ${fmt(endDate)}` : "בחירת תאריכים";
   const filteredPlaces = places.filter((p) => categoryFilter === "all" || p.category === categoryFilter);
 
+  const dialogRef = useDialog(onClose);
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 150, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div onClick={onClose} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.6)" }} />
-      <div
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={"עריכת תחנה"} tabIndex={-1}
         style={{
           position: "relative",
           width: "100%",

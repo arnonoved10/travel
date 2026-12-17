@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialog } from "../use-dialog";
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -246,6 +247,7 @@ export default function MapPreviewScreen() {
   const [endpointSearch, setEndpointSearch] = useState("");
   const [endpointSearchLoading, setEndpointSearchLoading] = useState(false);
   const [savingVersion, setSavingVersion] = useState(false);
+  const saveVersionDialogRef = useDialog(() => setSavingVersion(false), savingVersion);
   const [versionLabel, setVersionLabel] = useState("");
   const [weather, setWeather] = useState<{ status: "idle" | "loading" | "success" | "error"; data: Awaited<ReturnType<typeof fetchWeather>> }>({ status: "idle", data: null });
 
@@ -849,7 +851,7 @@ export default function MapPreviewScreen() {
       {!tripId ? (
         <div style={{ margin: "0 16px 6px", fontSize: "11px", color: COLOR.textSecondary, background: "rgba(255,255,255,0.04)", border: `1px solid ${COLOR.cardBorder}`, borderRadius: "10px", padding: "7px 10px" }}>
           אין כרגע טיול פעיל — אפשר עדיין לחקור את המפה ולבחור מקומות; כדי לתכנן ימים מלאים{" "}
-          <button type="button" onClick={() => router.push("/trips")} style={{ background: "none", border: "none", color: COLOR.purple, fontWeight: 700, cursor: "pointer", padding: 0, fontSize: "11px", textDecoration: "underline" }}>
+          <button type="button" onClick={() => router.push("/trips")} style={{ background: "none", border: "none", color: COLOR.purpleText, fontWeight: 700, cursor: "pointer", padding: 0, fontSize: "11px", textDecoration: "underline" }}>
             בחרו או צרו טיול
           </button>
           .
@@ -1151,7 +1153,7 @@ export default function MapPreviewScreen() {
               <>
                 <TripStopsList sortedStops={sortedStops} selectedId={selectedId} onSelect={setSelectedId} onEdit={(s) => setEditingStop({ mode: "edit", stop: s })} />
                 {allDays.length > 0 ? (
-                  <button type="button" onClick={() => setAllDaysListOpen((v) => !v)} style={{ marginTop: "8px", width: "100%", padding: "9px", borderRadius: "10px", background: "rgba(138,90,223,0.14)", border: `1px solid ${COLOR.purple}40`, color: COLOR.purple, fontSize: "11.5px", fontWeight: 800, cursor: "pointer" }}>
+                  <button type="button" onClick={() => setAllDaysListOpen((v) => !v)} style={{ marginTop: "8px", width: "100%", padding: "9px", borderRadius: "10px", background: "rgba(138,90,223,0.14)", border: `1px solid ${COLOR.purple}40`, color: COLOR.purpleText, fontSize: "11.5px", fontWeight: 800, cursor: "pointer" }}>
                     {allDaysListOpen ? "✕ סגירת רשימת הימים" : "📅 הצג את כל הימים ←"}
                   </button>
                 ) : null}
@@ -1294,7 +1296,7 @@ export default function MapPreviewScreen() {
       {savingVersion ? (
         <div style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
           <div onClick={() => setSavingVersion(false)} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.6)" }} />
-          <div style={{ position: "relative", width: "100%", maxWidth: "480px", background: "#0e1930", borderTop: `1px solid ${COLOR.cardBorder}`, borderTopLeftRadius: "20px", borderTopRightRadius: "20px", padding: "16px", display: "flex", flexDirection: "column", gap: "10px" }}>
+          <div ref={saveVersionDialogRef} role="dialog" aria-modal="true" aria-label="שמירת גרסה" tabIndex={-1} style={{ position: "relative", width: "100%", maxWidth: "480px", background: "#0e1930", borderTop: `1px solid ${COLOR.cardBorder}`, borderTopLeftRadius: "20px", borderTopRightRadius: "20px", padding: "16px", display: "flex", flexDirection: "column", gap: "10px" }}>
             <div style={{ fontSize: "14px", fontWeight: 800, color: "#fff" }}>שמירת המצב הנוכחי כגרסה</div>
             <input value={versionLabel} onChange={(e) => setVersionLabel(e.target.value)} placeholder="שם לגרסה, למשל: לפני שינוי הסדר" style={inputStyle} autoFocus />
             <button type="button" onClick={handleSaveVersion} disabled={!versionLabel.trim()} style={panelActionBtnStyle(COLOR.purple, !versionLabel.trim())}>
@@ -1663,7 +1665,7 @@ function DaysPlanList({
                         {orderNum != null ? (
                           <span style={{ width: "18px", height: "18px", borderRadius: "50%", background: `${ACTIVITY_COLOR}33`, border: `1px solid ${ACTIVITY_COLOR}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "9px", fontWeight: 800, color: ACTIVITY_COLOR, flexShrink: 0 }}>{orderNum}</span>
                         ) : null}
-                        <span style={{ fontSize: "10.5px", fontWeight: 700, color: COLOR.purple, minWidth: "32px" }}>{a.time}</span>
+                        <span style={{ fontSize: "10.5px", fontWeight: 700, color: COLOR.purpleText, minWidth: "32px" }}>{a.time}</span>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: "12px", fontWeight: 700, color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.title}</div>
                         {a.location ? <div style={{ fontSize: "9.5px", color: COLOR.textSecondary }}>{a.location}</div> : null}
@@ -1716,7 +1718,7 @@ function DaysPlanList({
               </div>
             )}
             {tripId ? (
-              <button type="button" onClick={() => onOpenFullPlan(d)} style={{ marginTop: "6px", padding: "8px", borderRadius: "10px", background: "rgba(138,90,223,0.14)", border: `1px solid ${COLOR.purple}40`, color: COLOR.purple, fontSize: "11px", fontWeight: 700, cursor: "pointer", width: "100%" }}>
+              <button type="button" onClick={() => onOpenFullPlan(d)} style={{ marginTop: "6px", padding: "8px", borderRadius: "10px", background: "rgba(138,90,223,0.14)", border: `1px solid ${COLOR.purple}40`, color: COLOR.purpleText, fontSize: "11px", fontWeight: 700, cursor: "pointer", width: "100%" }}>
                 פתיחת התוכנית המלאה ליום זה ←
               </button>
             ) : null}
@@ -1728,7 +1730,7 @@ function DaysPlanList({
         <div>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
             <span style={{ fontSize: "11px", fontWeight: 800, color: "#fff" }}>גרסאות שמורות של סדר היום</span>
-            <button type="button" onClick={onStartSaveVersion} style={{ fontSize: "10px", fontWeight: 700, color: COLOR.purple, background: "none", border: "none", cursor: "pointer" }}>
+            <button type="button" onClick={onStartSaveVersion} style={{ fontSize: "10px", fontWeight: 700, color: COLOR.purpleText, background: "none", border: "none", cursor: "pointer" }}>
               + שמירת גרסה
             </button>
           </div>
@@ -1780,10 +1782,11 @@ function EndpointPickerSheet({
   onUseCurrentLocation?: () => void;
   onClose: () => void;
 }) {
+  const dialogRef = useDialog(onClose);
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div onClick={onClose} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.6)" }} />
-      <div style={{ position: "relative", width: "100%", maxWidth: "480px", background: "#0e1930", borderTop: `1px solid ${COLOR.cardBorder}`, borderTopLeftRadius: "20px", borderTopRightRadius: "20px", padding: "16px", maxHeight: "70vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: "10px" }}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={kind === "start" ? "בחירת נקודת התחלה" : "בחירת נקודת סיום"} tabIndex={-1} style={{ position: "relative", width: "100%", maxWidth: "480px", background: "#0e1930", borderTop: `1px solid ${COLOR.cardBorder}`, borderTopLeftRadius: "20px", borderTopRightRadius: "20px", padding: "16px", maxHeight: "70vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: "10px" }}>
         <div style={{ fontSize: "14px", fontWeight: 800, color: "#fff" }}>{kind === "start" ? "בחירת נקודת התחלה" : "בחירת נקודת סיום"}</div>
         {onUseCurrentLocation ? (
           <button type="button" onClick={onUseCurrentLocation} style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px", borderRadius: "10px", background: "rgba(255,255,255,0.05)", border: `1px solid ${COLOR.cardBorder}`, color: "#fff", fontSize: "12.5px", fontWeight: 700, cursor: "pointer" }}>

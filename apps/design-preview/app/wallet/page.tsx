@@ -183,7 +183,7 @@ export default function WalletPreviewScreen() {
   }
   function handleDeleteCard(id: string) {
     const card = cards.find((c) => c.id === id);
-    if (!card || !confirm(`למחוק את הכרטיס "${card.nickname}"?`)) return;
+    if (!card || !confirm(store.cardDeleteConfirmText(id))) return;
     setMenuForCard(null);
     store.deleteCard(id);
   }
@@ -452,7 +452,7 @@ export default function WalletPreviewScreen() {
           <Card>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
               <span style={{ fontSize: "13px", fontWeight: 800, color: "#fff" }}>סיכום יומי</span>
-              <select value={baseCurrency} onChange={(e) => setBaseCurrency(e.target.value)} style={{ padding: "4px 6px", borderRadius: "8px", background: "#0e1930", border: `1px solid ${COLOR.cardBorder}`, color: "#fff", fontSize: "10.5px" }}>
+              <select aria-label="מטבע בסיס להשוואה" value={baseCurrency} onChange={(e) => setBaseCurrency(e.target.value)} style={{ padding: "4px 6px", borderRadius: "8px", background: "#0e1930", border: `1px solid ${COLOR.cardBorder}`, color: "#fff", fontSize: "10.5px" }}>
                 {CURRENCY_CATALOG.map((c) => (
                   <option key={c.code} value={c.code}>
                     בסיס: {c.code}
@@ -472,7 +472,7 @@ export default function WalletPreviewScreen() {
                 </div>
               ))}
             </div>
-            <button type="button" onClick={() => setSummaryExpanded((v) => !v)} style={{ marginTop: "8px", background: "none", border: "none", color: COLOR.purple, fontSize: "11px", fontWeight: 700, cursor: "pointer", padding: 0 }}>
+            <button type="button" onClick={() => setSummaryExpanded((v) => !v)} style={{ marginTop: "8px", background: "none", border: "none", color: COLOR.purpleText, fontSize: "11px", fontWeight: 700, cursor: "pointer", padding: 0 }}>
               {summaryExpanded ? "הסתרת פרטים נוספים ▲" : "פרטים נוספים ▼"}
             </button>
             {summaryExpanded ? (
@@ -516,7 +516,7 @@ export default function WalletPreviewScreen() {
                               <strong style={{ color: "#fff" }}>{formatMoney(r.total, r.code)}</strong>
                             </div>
                             {r.conversionsFrom.map((c) => (
-                              <div key={c.id} style={{ fontSize: "9.5px", color: COLOR.purple, marginTop: "1px" }}>
+                              <div key={c.id} style={{ fontSize: "9.5px", color: COLOR.purpleText, marginTop: "1px" }}>
                                 הומר {formatMoney(c.fromAmount, c.fromCurrency)} ל-{c.toCurrency}, התקבלו {formatMoney(c.toAmount, c.toCurrency)}
                               </div>
                             ))}
@@ -529,7 +529,7 @@ export default function WalletPreviewScreen() {
 
                 <div style={{ fontSize: "11px", color: COLOR.textMuted }}>סך כל היתרות (כל המטבעות ממוירים ל-{currencyMeta(baseCurrency).name}): {totalConvertedToBase != null ? formatMoney(totalConvertedToBase, baseCurrency) : "טוען שער..."}</div>
                 <div style={{ fontSize: "11px", color: COLOR.textMuted, marginTop: "3px" }}>סך כל ההוצאות בשקלים (לפי שער-חי{hasSharedExpenses ? ", החלק שלי בהוצאות משותפות" : ""}): {formatMoney(totalExpensesILS, "ILS")}</div>
-                <button type="button" onClick={() => router.push("/wallet/reports")} style={{ marginTop: "8px", background: "none", border: "none", color: COLOR.purple, fontSize: "11px", fontWeight: 700, cursor: "pointer", padding: 0 }}>
+                <button type="button" onClick={() => router.push("/wallet/reports")} style={{ marginTop: "8px", background: "none", border: "none", color: COLOR.purpleText, fontSize: "11px", fontWeight: 700, cursor: "pointer", padding: 0 }}>
                   לדוח התקציב המלא ←
                 </button>
               </div>
@@ -540,7 +540,7 @@ export default function WalletPreviewScreen() {
           <div>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
               <span style={{ fontSize: "12.5px", fontWeight: 800, color: COLOR.textSecondary }}>פעילות אחרונה</span>
-              <button type="button" onClick={() => setTab("activity")} style={{ background: "none", border: "none", color: COLOR.purple, fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>
+              <button type="button" onClick={() => setTab("activity")} style={{ background: "none", border: "none", color: COLOR.purpleText, fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>
                 לכל ההוצאות ←
               </button>
             </div>
@@ -633,7 +633,7 @@ export default function WalletPreviewScreen() {
               + הוספת כרטיס
             </button>
           </div>
-          <button type="button" onClick={() => router.push("/wallet/cards")} style={{ background: "none", border: "none", color: COLOR.purple, fontSize: "11px", fontWeight: 700, cursor: "pointer", padding: 0, textAlign: "start" }}>
+          <button type="button" onClick={() => router.push("/wallet/cards")} style={{ background: "none", border: "none", color: COLOR.purpleText, fontSize: "11px", fontWeight: 700, cursor: "pointer", padding: 0, textAlign: "start" }}>
             מסך ניהול כרטיסים מלא ←
           </button>
           {cards.length === 0 ? (

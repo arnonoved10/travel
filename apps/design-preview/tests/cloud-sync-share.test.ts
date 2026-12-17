@@ -7,6 +7,7 @@ import {
   loadShareLink,
   parseSharedTripSnapshot,
   revokeShareLink,
+  revokeTripShareLinks,
   sharedTripUrl,
   SHARE_TOKEN_BYTES,
   type ShareClient,
@@ -135,7 +136,11 @@ class FakeShareClient implements ShareClient {
   }
   async revokeLink(token: string) {
     if (this.fail) throw new Error("offline");
-    this.links.get(token)!.revoked = true;
+    this.links.delete(token); // כמו השרת: מחיקה מלאה של תמונת-המצב
+  }
+  async revokeLinksForTrip(tripId: string) {
+    if (this.fail) throw new Error("offline");
+    for (const [token, l] of this.links) if (l.tripId === tripId) this.links.delete(token);
   }
 }
 
@@ -158,6 +163,22 @@ describe("share link operations", () => {
     expect((await loadShareLink(c, TRIP.id))).toEqual({ ok: true, link: null });
     const again = await createOrRefreshShareLink(c, TRIP.id, snap);
     expect(again.ok && again.link?.token).not.toBe(token);
+  });
+  it("revoking deletes the snapshot, not just marks it", async () => {
+    const c = new FakeShareClient();
+    const first = await createOrRefreshShareLink(c, TRIP.id, snap);
+    await revokeShareLink(c, first.ok ? first.link!.token : "");
+    expect(c.links.size).toBe(0);
+  });
+  it("deleting a trip removes all of its share links (and only its own)", async () => {
+    const c = new FakeShareClient();
+    await createOrRefreshShareLink(c, TRIP.id, snap);
+    await createOrRefreshShareLink(c, "other-trip", snap);
+    expect(await revokeTripShareLinks(c, TRIP.id)).toEqual({ ok: true, link: null });
+    expect([...c.links.values()].map((l) => l.tripId)).toEqual(["other-trip"]);
+    c.userId = null;
+    expect((await revokeTripShareLinks(c, "other-trip")).ok).toBe(false); // לא מחובר → נשאר בתור
+    expect(c.links.size).toBe(1);
   });
   it("requires sign-in and reports failures in Hebrew without throwing", async () => {
     const c = new FakeShareClient();

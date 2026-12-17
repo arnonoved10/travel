@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialog } from "./use-dialog";
 import { useRouter } from "next/navigation";
 import { COLOR, SPACE, RADIUS, CloseIcon, HomeIcon, SuitcaseIcon, ChevronIcon, DocumentIcon, ProfileIcon, SearchIcon } from "./design-system";
 
@@ -16,11 +17,12 @@ const LINKS = [
 
 export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
+  const dialogRef = useDialog(onClose, open);
   if (!open) return null;
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 60, display: "flex" }}>
       <div onClick={onClose} style={{ position: "absolute", inset: 0, background: "rgba(2,13,31,0.7)" }} />
-      <div
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="תפריט" tabIndex={-1}
         style={{
           position: "relative",
           width: "78%",

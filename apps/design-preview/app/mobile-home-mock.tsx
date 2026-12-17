@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialog } from "./use-dialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -79,12 +80,13 @@ const COLOR = {
   blueCardBg: "linear-gradient(160deg, rgba(12,40,80,0.55), #0a1830)", // israel-card-bg טווח
   turquoise: "#43d6aa", // route-bar-fill — מדויק
   purple: "#8a5adf", // active-home-icon-purple — מדויק
+  purpleText: "#a07ceb", // אותו סגול, מוּבהר לטקסט קטן (ניגודיות 4.5:1)
   purpleDeep: "#6642b9", // fab-bottom
   blueGlow: "rgba(59,130,246,0.16)",
   purpleGlow: "rgba(138,90,223,0.2)",
   textPrimary: "#f4f6fb",
   textSecondary: "#9aa3bd", // "טקסט משני בגוון אפור כחול"
-  textMuted: "#6b7290",
+  textMuted: "#848cab", // הובהר מ-#6b7290 לניגודיות 4.5:1
   danger: "#ef6f61",
   warning: "#f5a544",
   success: "#43d6aa",
@@ -634,6 +636,7 @@ function WalletCurrencyStack({ walletStore }: { walletStore: ReturnType<typeof u
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             <input
               type="number"
+              aria-label={`סכום להוספה ל-${addingFor}`}
               autoFocus
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
@@ -786,10 +789,11 @@ const FLIGHT_STATUS_COLOR: Record<FlightStatus, string> = {
 // גיליון-תחתון גנרי (backdrop + פאנל נשלף מלמטה) — לשימוש חוזר בכל
 // החלוניות החדשות במסך-הבית (התראות/מזג-אוויר/אירוע-קרוב).
 function BottomSheetPanel({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title: string }) {
+  const dialogRef = useDialog(onClose);
   return (
     <>
       <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(2,6,16,0.6)", zIndex: 45 }} />
-      <div
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
         style={{
           position: "fixed",
           insetInlineStart: 0,
@@ -1673,6 +1677,8 @@ export function MobileHomeMock() {
   const [now, setNow] = useState(() => new Date(0));
 
   const [sideMenuOpen, setSideMenuOpen] = useState(false);
+  const chatDialogRef = useDialog(() => setChatOpen(false), chatOpen);
+  const sideMenuDialogRef = useDialog(() => setSideMenuOpen(false), sideMenuOpen);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   // תזכורות אמיתיות (אותה לוגיקה כמו מסך "מרכז ההתראות", app/reminders.ts) —
   // לא התראות-דמו. "סמן כנקרא" = הסתרה, משותפת עם מסך ההתראות.
@@ -1918,7 +1924,7 @@ export function MobileHomeMock() {
             </button>
             <span style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 800, fontSize: "16px", letterSpacing: "0.02em", direction: "ltr" }}>
               <LogoMark />
-              TRIP <span style={{ color: COLOR.purple }}>MASTER</span>
+              TRIP <span style={{ color: COLOR.purpleText }}>MASTER</span>
             </span>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
@@ -2178,7 +2184,7 @@ export function MobileHomeMock() {
                   </div>
                   <div style={{ fontSize: "12px", fontWeight: 800, color: COLOR.turquoise }}>יום {tripProgress?.dayIndex ?? "—"}</div>
                   <div style={{ fontSize: "7.5px", color: COLOR.textMuted, marginTop: "1px" }}>
-                    <span style={{ color: COLOR.purple, fontWeight: 700 }}>{tripProgress?.daysRemaining ?? "—"}</span> ימ׳ נותרו
+                    <span style={{ color: COLOR.purpleText, fontWeight: 700 }}>{tripProgress?.daysRemaining ?? "—"}</span> ימ׳ נותרו
                   </div>
                 </Link>
               </Card>
@@ -2213,7 +2219,7 @@ export function MobileHomeMock() {
                         return <div style={{ fontSize: "10px", fontWeight: 800, color: c.color }}>{c.text}</div>;
                       })()}
                       {currentRide.leg ? (
-                        <span style={{ display: "inline-block", fontSize: "6.5px", fontWeight: 800, color: COLOR.purple, background: "rgba(138,90,223,0.16)", borderRadius: "999px", padding: "1px 5px", marginTop: "1px" }}>
+                        <span style={{ display: "inline-block", fontSize: "6.5px", fontWeight: 800, color: COLOR.purpleText, background: "rgba(138,90,223,0.16)", borderRadius: "999px", padding: "1px 5px", marginTop: "1px" }}>
                           {currentRide.leg === "outbound" ? "הלוך" : "חזור"}
                         </span>
                       ) : null}
@@ -2222,7 +2228,7 @@ export function MobileHomeMock() {
                     <button
                       type="button"
                       onClick={() => setEditingVehicleFor(editingVehicleFor === currentRide.id ? null : currentRide.id)}
-                      style={{ background: "none", border: "none", color: COLOR.purple, fontSize: "8px", fontWeight: 700, cursor: "pointer", padding: "13px 8px 10px", margin: "-10px -8px", position: "relative" }}
+                      style={{ background: "none", border: "none", color: COLOR.purpleText, fontSize: "8px", fontWeight: 700, cursor: "pointer", padding: "13px 8px 10px", margin: "-10px -8px", position: "relative" }}
                     >
                       {VEHICLE_LABEL[currentRide.vehicleType]} · שינוי
                     </button>
@@ -2245,7 +2251,7 @@ export function MobileHomeMock() {
                 ) : (
                   <Link href="/bookings/new?category=transport" style={{ textDecoration: "none", color: "inherit", display: "block" }}>
                     <div style={{ fontSize: "9px", color: COLOR.textSecondary }}>אין הסעה</div>
-                    <div style={{ fontSize: "8.5px", color: COLOR.purple, fontWeight: 700, marginTop: "2px" }}>+ הוספה</div>
+                    <div style={{ fontSize: "8.5px", color: COLOR.purpleText, fontWeight: 700, marginTop: "2px" }}>+ הוספה</div>
                   </Link>
                 )}
                 {currentRide ? <div style={{ fontSize: "7px", color: COLOR.textMuted, marginTop: "6px" }}>הרכבים: Wikimedia Commons</div> : null}
@@ -2300,7 +2306,7 @@ export function MobileHomeMock() {
                 ) : (
                   <Link href="/bookings/new?category=flight" style={{ textDecoration: "none", color: "inherit", display: "block" }}>
                     <div style={{ fontSize: "9px", color: COLOR.textSecondary }}>אין טיסה</div>
-                    <div style={{ fontSize: "8.5px", color: COLOR.purple, fontWeight: 700, marginTop: "2px" }}>+ הוספה</div>
+                    <div style={{ fontSize: "8.5px", color: COLOR.purpleText, fontWeight: 700, marginTop: "2px" }}>+ הוספה</div>
                   </Link>
                 )}
               </Card>
@@ -2509,7 +2515,7 @@ export function MobileHomeMock() {
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between", marginTop: "6px" }}>
                   <span style={{ fontSize: "9.5px", color: COLOR.textMuted }}>{fmtHomeShortDate(hotelNights[0]!.date)}</span>
-                  <span style={{ fontSize: "10px", fontWeight: 700, color: COLOR.purple }}>הצגת כל הימים ←</span>
+                  <span style={{ fontSize: "10px", fontWeight: 700, color: COLOR.purpleText }}>הצגת כל הימים ←</span>
                   <span style={{ fontSize: "9.5px", color: COLOR.textMuted }}>{fmtHomeShortDate(hotelNights[hotelNights.length - 1]!.date)}</span>
                 </div>
               </button>
@@ -2641,6 +2647,7 @@ export function MobileHomeMock() {
                   <div style={{ fontSize: "9.5px", fontWeight: 700, color: COLOR.textMuted, marginBottom: "5px" }}>מחשבון חופשי</div>
                   <input
                     type="number"
+                    aria-label="סכום לחישוב חופשי"
                     value={customAmount}
                     onChange={(e) => setCustomAmount(e.target.value)}
                     onFocus={(e) => e.target.select()}
@@ -2833,7 +2840,7 @@ export function MobileHomeMock() {
                 cursor: "pointer",
                 background: "rgba(255,255,255,0.04)",
                 border: `1px dashed ${COLOR.cardBorder}`,
-                color: COLOR.purple,
+                color: COLOR.purpleText,
               }}
             >
               + קטגוריה
@@ -2963,7 +2970,7 @@ export function MobileHomeMock() {
             >
               <Icon size={21} />
             </span>
-            <span style={{ fontSize: "10px", fontWeight: active ? 700 : 500, color: active ? COLOR.purple : "#a7afc9" }}>{label}</span>
+            <span style={{ fontSize: "10px", fontWeight: active ? 700 : 500, color: active ? COLOR.purpleText : "#a7afc9" }}>{label}</span>
           </Link>
         ))}
       </div>
@@ -3063,7 +3070,7 @@ export function MobileHomeMock() {
       {chatOpen ? (
         <>
           <div onClick={() => setChatOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(2,6,16,0.6)", zIndex: 25 }} />
-          <div
+          <div ref={chatDialogRef} role="dialog" aria-modal="true" aria-label="עוזר הטיול" tabIndex={-1}
             style={{
               position: "fixed",
               insetInlineStart: 0,
@@ -3155,7 +3162,7 @@ export function MobileHomeMock() {
       {sideMenuOpen ? (
         <>
           <div onClick={() => setSideMenuOpen(false)} style={{ position: "fixed", inset: 0, background: "rgba(2,6,16,0.6)", zIndex: 48 }} />
-          <div
+          <div ref={sideMenuDialogRef} role="dialog" aria-modal="true" aria-label="תפריט" tabIndex={-1}
             style={{
               position: "fixed",
               top: 0,
@@ -3175,7 +3182,7 @@ export function MobileHomeMock() {
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "18px" }}>
               <span style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 800, fontSize: "16px", direction: "ltr" }}>
                 <LogoMark />
-                TRIP <span style={{ color: COLOR.purple }}>MASTER</span>
+                TRIP <span style={{ color: COLOR.purpleText }}>MASTER</span>
               </span>
               <button type="button" onClick={() => setSideMenuOpen(false)} aria-label="סגירת תפריט" style={{ width: "30px", height: "30px", borderRadius: "50%", background: "rgba(255,255,255,0.08)", border: "none", color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <CloseIcon size={14} />
@@ -3264,14 +3271,14 @@ export function MobileHomeMock() {
                   <button
                     type="button"
                     onClick={() => dismissReminder(r.id)}
-                    style={{ fontSize: "10.5px", fontWeight: 700, color: COLOR.purple, background: "none", border: "none", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0, minHeight: "32px", padding: "0 4px" }}
+                    style={{ fontSize: "10.5px", fontWeight: 700, color: COLOR.purpleText, background: "none", border: "none", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0, minHeight: "32px", padding: "0 4px" }}
                   >
                     סמן כנקרא
                   </button>
                 </div>
               ))
             )}
-            <Link href="/notifications" style={{ fontSize: "12px", fontWeight: 700, color: COLOR.purple, textAlign: "center", padding: "8px", textDecoration: "none" }}>
+            <Link href="/notifications" style={{ fontSize: "12px", fontWeight: 700, color: COLOR.purpleText, textAlign: "center", padding: "8px", textDecoration: "none" }}>
               למרכז ההתראות ←
             </Link>
           </div>

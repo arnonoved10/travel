@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialog } from "../use-dialog";
 import { useEffect, useState } from "react";
 import { COLOR, SPACE, PrimaryButton, SecondaryButton, DangerButton, Ltr } from "../design-system";
 import { readTripSnapshot, type DemoTrip } from "../trips-data";
@@ -69,10 +70,11 @@ export function ShareTripLinkSheet({ trip, onClose }: { trip: DemoTrip; onClose:
 
   const textStyle = { fontSize: "12.5px", color: COLOR.textSecondary, lineHeight: 1.6 } as const;
 
+  const dialogRef = useDialog(onClose);
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
       <div onClick={onClose} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.6)" }} />
-      <div role="dialog" aria-modal="true" aria-label="שיתוף בקישור" style={{ position: "relative", width: "100%", maxWidth: "480px", background: "#0e1930", borderTop: "1px solid rgba(120,150,200,0.2)", borderTopLeftRadius: "20px", borderTopRightRadius: "20px", padding: "16px", maxHeight: "85vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: SPACE.md }}>
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="שיתוף בקישור" style={{ position: "relative", width: "100%", maxWidth: "480px", background: "#0e1930", borderTop: "1px solid rgba(120,150,200,0.2)", borderTopLeftRadius: "20px", borderTopRightRadius: "20px", padding: "16px", maxHeight: "85vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: SPACE.md }}>
         <div style={{ fontSize: "15px", fontWeight: 800, color: "#f4f6fb" }}>שיתוף בקישור</div>
 
         {view.kind === "not-configured" ? (

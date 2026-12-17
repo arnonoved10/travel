@@ -375,11 +375,13 @@ create policy dp_profile_photos_owner on storage.objects for all to authenticate
 -- בדיקת-תקינות אחרי ההרצה (אמורות לרוץ בלי שגיאה):
 --   select count(*) from public.dp_user_kv;
 --   select public.get_shared_trip(repeat('x', 43));   -- מחזיר null
+--   select public.dp_kv_upsert('[]'::jsonb);           -- מחזיר {}
 -- ############################################################################
 
 -- ============================== dp_user_kv ==============================
 -- שורה לכל מפתח localStorage מסונכרן של המשתמש. updated_at נקבע ע"י
--- הלקוח (last-write-wins לפי זמן השינוי במכשיר), deleted = מחיקה (tombstone).
+-- הלקוח (זמן השינוי במכשיר), deleted = מחיקה (tombstone), is_default =
+-- ערך שנוצר במכשיר כברירת-מחדל ולא נערך (לעולם לא דורס ערך אמיתי).
 
 create table if not exists public.dp_user_kv (
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -391,6 +393,8 @@ create table if not exists public.dp_user_kv (
   -- מגבלת גודל לשורה (~2MB) — מונעת ניצול-לרעה; ערכים אמיתיים קטנים בהרבה.
   constraint dp_user_kv_value_size check (value is null or octet_length(value::text) <= 2000000)
 );
+-- נוסף 2026-12-17 (לטבלה שכבר נוצרה בהרצה קודמת).
+alter table public.dp_user_kv add column if not exists is_default boolean not null default false;
 
 alter table public.dp_user_kv enable row level security;
 
@@ -407,11 +411,49 @@ drop policy if exists dp_user_kv_delete_own on public.dp_user_kv;
 create policy dp_user_kv_delete_own on public.dp_user_kv for delete to authenticated
   using ((select auth.uid()) = user_id);
 
--- דחיפה במנה אחת עם last-write-wins בצד השרת: שורה שזמנה ישן מהקיימת
--- לא דורסת אותה (שני מכשירים שדוחפים בו-זמנית). security invoker — RLS
--- של הטבלה חל כרגיל, ו-user_id נלקח תמיד מה-session (לעולם לא מהלקוח).
-create or replace function public.dp_kv_upsert(p_rows jsonb)
-returns integer
+-- מגבלת כמות לכל משתמש: עד 5,000 מפתחות (כולל מחיקות) ועד 20MB בסך הכול.
+-- מחיקה (tombstone) תמיד מותרת — היא רק מקטינה את הנפח, וכך גם "מחיקת כל
+-- הנתונים" זולה. השגיאה מתחילה ב-dp_quota_exceeded — הלקוח מציג הודעה בעברית.
+create or replace function public.dp_user_kv_quota()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_keys integer;
+  v_bytes bigint;
+begin
+  if new.deleted then
+    return new;
+  end if;
+  select count(*), coalesce(sum(octet_length(coalesce(k.value::text, ''))), 0)
+    into v_keys, v_bytes
+  from public.dp_user_kv as k
+  where k.user_id = new.user_id and k.key <> new.key;
+  if v_keys + 1 > 5000 then
+    raise exception 'dp_quota_exceeded: too many keys (max 5000)';
+  end if;
+  if v_bytes + octet_length(coalesce(new.value::text, '')) > 20000000 then
+    raise exception 'dp_quota_exceeded: total size over 20MB';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists dp_user_kv_quota on public.dp_user_kv;
+create trigger dp_user_kv_quota before insert or update on public.dp_user_kv
+  for each row execute function public.dp_user_kv_quota();
+
+-- דחיפה במנה אחת. שורה נכתבת רק אם: היא אמיתית והקיימת ברירת-מחדל (ברירת-
+-- מחדל לעולם לא גוברת על ערך אמיתי, בכל כיוון), או שזמנה לא ישן מהקיימת ואין
+-- כאן ברירת-מחדל שמנסה לדרוס ערך אמיתי/מחיקה. מחזירה את המפתחות שנכתבו בפועל —
+-- הלקוח ממזג מחדש את מה שנדחה (מכשיר אחר כתב באמצע), במקום לאבד אותו בשקט.
+-- security invoker — RLS של הטבלה חל כרגיל, ו-user_id נלקח תמיד מה-session.
+-- drop: סוג ההחזרה השתנה (integer → text[]), ו-create or replace לא מאפשר זאת.
+drop function if exists public.dp_kv_upsert(jsonb);
+create function public.dp_kv_upsert(p_rows jsonb)
+returns text[]
 language sql
 security invoker
 set search_path = ''
@@ -421,18 +463,20 @@ as $$
       r->>'key' as key,
       case when coalesce((r->>'deleted')::boolean, false) then null else r->'value' end as value,
       (r->>'updated_at')::timestamptz as updated_at,
-      coalesce((r->>'deleted')::boolean, false) as deleted
+      coalesce((r->>'deleted')::boolean, false) as deleted,
+      coalesce((r->>'is_default')::boolean, false) and not coalesce((r->>'deleted')::boolean, false) as is_default
     from jsonb_array_elements(p_rows) as r
     order by r->>'key', (r->>'updated_at')::timestamptz desc
   ), written as (
-    insert into public.dp_user_kv as t (user_id, key, value, updated_at, deleted)
-    select (select auth.uid()), key, value, updated_at, deleted from input
+    insert into public.dp_user_kv as t (user_id, key, value, updated_at, deleted, is_default)
+    select (select auth.uid()), key, value, updated_at, deleted, is_default from input
     on conflict (user_id, key) do update
-      set value = excluded.value, updated_at = excluded.updated_at, deleted = excluded.deleted
-      where excluded.updated_at >= t.updated_at
-    returning 1
+      set value = excluded.value, updated_at = excluded.updated_at, deleted = excluded.deleted, is_default = excluded.is_default
+      where (t.is_default and not excluded.is_default)
+         or (excluded.updated_at >= t.updated_at and (t.is_default or not excluded.is_default))
+    returning t.key
   )
-  select count(*)::integer from written;
+  select coalesce(array_agg(key), '{}'::text[]) from written;
 $$;
 
 revoke all on function public.dp_kv_upsert(jsonb) from public, anon;
@@ -452,6 +496,25 @@ create table if not exists public.dp_shared_trips (
   revoked boolean not null default false,
   constraint dp_shared_trips_snapshot_size check (octet_length(snapshot::text) <= 1000000)
 );
+-- תוקף לקישור (נוסף 2026-12-17). הלקוח קובע 90 יום ומחדש בכל עדכון תוכן;
+-- הטריגר מגביל ל-180 יום לכל היותר. קישור שפג תוקפו לא נקרא ב-get_shared_trip.
+alter table public.dp_shared_trips add column if not exists expires_at timestamptz not null default (now() + interval '90 days');
+
+create or replace function public.dp_shared_trips_clamp_expiry()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $
+begin
+  new.expires_at := least(coalesce(new.expires_at, now() + interval '90 days'), now() + interval '180 days');
+  return new;
+end;
+$;
+
+drop trigger if exists dp_shared_trips_clamp_expiry on public.dp_shared_trips;
+create trigger dp_shared_trips_clamp_expiry before insert or update on public.dp_shared_trips
+  for each row execute function public.dp_shared_trips_clamp_expiry();
 create index if not exists dp_shared_trips_owner_trip on public.dp_shared_trips (user_id, trip_id) where not revoked;
 
 alter table public.dp_shared_trips enable row level security;
@@ -469,7 +532,7 @@ drop policy if exists dp_shared_trips_delete_own on public.dp_shared_trips;
 create policy dp_shared_trips_delete_own on public.dp_shared_trips for delete to authenticated
   using ((select auth.uid()) = user_id);
 
--- קריאה ציבורית: רק snapshot, רק לטוקן מדויק ותקין שלא בוטל. security
+-- קריאה ציבורית: רק snapshot, רק לטוקן מדויק ותקין שלא בוטל ושלא פג תוקפו. security
 -- definer כדי לעקוף RLS בצורה מבוקרת (ולא לפתוח select ל-anon על הטבלה,
 -- שהיה מאפשר למנות את כל הטיולים המשותפים).
 create or replace function public.get_shared_trip(p_token text)
@@ -484,11 +547,38 @@ as $$
   where char_length(p_token) between 32 and 128
     and s.token = p_token
     and not s.revoked
+    and s.expires_at > now()
   limit 1;
 $$;
 
 revoke all on function public.get_shared_trip(text) from public;
 grant execute on function public.get_shared_trip(text) to anon, authenticated;
+
+-- "מחיקת כל הנתונים" (מסך עוד → הגדרות): כל השורות של המשתמש הופכות
+-- למחיקות — גם מפתחות שקיימים רק בענן — כך שהמחיקה מגיעה לכל המכשירים
+-- ושום דבר לא "חוזר" בסנכרון הבא. הזמן תמיד אחרי הזמן הקיים (גם אם שעון של
+-- מכשיר אחר מקדים). קישורי השיתוף נמחקים לגמרי.
+create or replace function public.dp_kv_delete_all()
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $
+  with kv as (
+    update public.dp_user_kv
+      set value = null, deleted = true, is_default = false,
+          updated_at = greatest(now(), updated_at + interval '1 millisecond')
+    where user_id = (select auth.uid()) and not deleted
+    returning 1
+  ), shares as (
+    delete from public.dp_shared_trips where user_id = (select auth.uid())
+    returning 1
+  )
+  select ((select count(*) from kv) + 0 * (select count(*) from shares))::integer;
+$;
+
+revoke all on function public.dp_kv_delete_all() from public, anon;
+grant execute on function public.dp_kv_delete_all() to authenticated;
 
 -- ############################################################################
 -- סוף חלק ב'.

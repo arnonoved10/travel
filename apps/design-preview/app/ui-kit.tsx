@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialog } from "./use-dialog";
 import { COLOR } from "./shared";
 import { useFieldAssociation } from "./field-a11y";
 
@@ -24,10 +25,11 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   );
 }
 export function Sheet({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title: string }) {
+  const dialogRef = useDialog(onClose);
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 60, display: "flex", alignItems: "flex-end" }}>
       <div onClick={onClose} style={{ position: "absolute", inset: 0, background: "rgba(3,6,16,0.6)" }} />
-      <div style={{ position: "relative", width: "100%", maxWidth: "480px", marginInline: "auto", background: "#101d3a", borderTopLeftRadius: "22px", borderTopRightRadius: "22px", border: `1px solid ${COLOR.cardBorder}`, borderBottom: "none", padding: "10px 18px calc(18px + env(safe-area-inset-bottom))", maxHeight: "85vh", overflowY: "auto" }}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} style={{ position: "relative", width: "100%", maxWidth: "480px", marginInline: "auto", background: "#101d3a", borderTopLeftRadius: "22px", borderTopRightRadius: "22px", border: `1px solid ${COLOR.cardBorder}`, borderBottom: "none", padding: "10px 18px calc(18px + env(safe-area-inset-bottom))", maxHeight: "85vh", overflowY: "auto" }}>
         <div style={{ width: "40px", height: "4px", borderRadius: "999px", background: "rgba(255,255,255,0.25)", margin: "4px auto 12px" }} />
         <div style={{ fontSize: "16px", fontWeight: 800, color: "#fff", marginBottom: "12px" }}>{title}</div>
         {children}
@@ -98,7 +100,7 @@ export function ToastView({ toast }: { toast: { message: string; actionLabel?: s
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", width: "100%", maxWidth: "460px", background: "rgba(15,22,42,0.97)", border: `1px solid ${COLOR.cardBorder}`, borderRadius: "14px", padding: "12px 16px", boxShadow: "0 10px 30px rgba(0,0,0,0.4)" }}>
         <span style={{ fontSize: "13px", color: "#fff" }}>{toast.message}</span>
         {toast.actionLabel ? (
-          <button type="button" onClick={toast.onAction} style={{ background: "none", border: "none", color: COLOR.purple, fontWeight: 800, fontSize: "13px", cursor: "pointer" }}>
+          <button type="button" onClick={toast.onAction} style={{ background: "none", border: "none", color: COLOR.purpleText, fontWeight: 800, fontSize: "13px", cursor: "pointer" }}>
             {toast.actionLabel}
           </button>
         ) : null}

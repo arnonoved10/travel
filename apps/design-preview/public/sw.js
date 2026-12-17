@@ -2,7 +2,7 @@
 // חבילת גלישה): כל מסך שכבר נפתח פעם אחת נשמר, וכל הנתונים של המשתמש ממילא
 // נמצאים במכשיר (localStorage/IndexedDB).
 // לעולם לא נוגע בבקשות שאינן GET (Server Actions הם POST) ולא בבקשות לדומיין אחר.
-const CACHE_NAME = "design-preview-shell-v5";
+const CACHE_NAME = "design-preview-shell-v6"; // v6: מנקה דפי /shared/ שנשמרו בגרסאות קודמות
 
 /** דף שמוצג כשאין אינטרנט והמסך המבוקש עוד לא נשמר במכשיר — במקום להציג
  * את דף הבית תחת כתובת של מסך אחר (מטעה), מסבירים ומציעים לחזור לבית. */
@@ -62,6 +62,10 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // דף טיול משותף (/shared/<token>): לא נשמר במטמון לעולם — אחרי ביטול
+  // הקישור או פקיעת התוקף, עותק שמור היה ממשיך להציג את הטיול במכשיר.
+  if (url.pathname.startsWith("/shared/")) return;
 
   // קבצים סטטיים עם hash בשם — לא משתנים לעולם, לכן מהמטמון קודם.
   if (url.pathname.startsWith("/_next/static/")) {

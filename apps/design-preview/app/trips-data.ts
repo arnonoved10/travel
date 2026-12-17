@@ -316,7 +316,12 @@ export function deleteCustomTrip(id: string) {
     const hidden = loadJSON<string[]>(SK_HIDDEN_TRIPS, []);
     if (!hidden.includes(id)) saveJSON(SK_HIDDEN_TRIPS, [...hidden, id]);
   }
+  // כשיש ענן: CloudSyncRunner מבטל את קישורי השיתוף של הטיול. בלי ענן אין מאזין.
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(TRIP_DELETED_EVENT, { detail: { tripId: id } }));
 }
+
+/** נשלח אחרי מחיקת טיול (ר' cloud-sync/cloud-sync-runner.tsx). */
+export const TRIP_DELETED_EVENT = "design-preview-trip-deleted";
 
 function loadTripOverrides(): Record<string, Partial<DemoTrip> | undefined> {
   return loadJSON(SK_TRIP_OVERRIDES, {});

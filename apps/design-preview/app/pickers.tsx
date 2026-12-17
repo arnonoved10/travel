@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialog } from "./use-dialog";
 import { useMemo, useState } from "react";
 import { COLOR } from "./shared";
 import { COUNTRIES, CURRENCY_META, FlagIcon, type CountryEntry } from "./country-currency-data";
@@ -12,10 +13,11 @@ import { currencyMeta } from "./wallet-data";
  */
 
 function PickerSheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const dialogRef = useDialog(onClose);
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 1700, display: "flex", alignItems: "flex-end" }}>
       <div onClick={onClose} style={{ position: "absolute", inset: 0, background: "rgba(3,6,16,0.65)" }} />
-      <div style={{ position: "relative", width: "100%", maxWidth: "480px", marginInline: "auto", background: "#101d3a", borderTopLeftRadius: "22px", borderTopRightRadius: "22px", border: `1px solid ${COLOR.cardBorder}`, borderBottom: "none", padding: "10px 16px calc(16px + env(safe-area-inset-bottom))", maxHeight: "80vh", display: "flex", flexDirection: "column" }}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} style={{ position: "relative", width: "100%", maxWidth: "480px", marginInline: "auto", background: "#101d3a", borderTopLeftRadius: "22px", borderTopRightRadius: "22px", border: `1px solid ${COLOR.cardBorder}`, borderBottom: "none", padding: "10px 16px calc(16px + env(safe-area-inset-bottom))", maxHeight: "80vh", display: "flex", flexDirection: "column" }}>
         <div style={{ width: "40px", height: "4px", borderRadius: "999px", background: "rgba(255,255,255,0.25)", margin: "4px auto 10px", flexShrink: 0 }} />
         <div style={{ fontSize: "15px", fontWeight: 800, color: "#fff", marginBottom: "8px", flexShrink: 0 }}>{title}</div>
         {children}
