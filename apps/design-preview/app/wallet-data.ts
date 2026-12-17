@@ -280,7 +280,13 @@ export function saveJSON(key: string, value: unknown) {
   }
 }
 
-export const today = () => new Date().toISOString().slice(0, 10);
+// התאריך המקומי של המכשיר (לא UTC): אחרת בישראל בין חצות ל-02:00/03:00
+// "היום" היה עדיין אתמול, ובאמריקה בערב כבר מחר — בעוד ש-nowTime() ושעות
+// ההזמנות הם לפי השעון המקומי.
+export const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 export const nowTime = () => new Date().toTimeString().slice(0, 5);
 
 /** סדר-ברירת-מחדל לרשימות-בחירת-מטבע בהקשרי תשלום/הוצאה/המרה: המטבע

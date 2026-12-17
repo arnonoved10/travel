@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { readSupabasePublishableKey, readSupabaseUrl } from "./lib/supabase/env";
 
 // מסכים שמותר להגיע אליהם בלי משתמש מחובר. כל שאר 40 המסכים חסומים.
 const PUBLIC_PATHS = ["/login", "/register"];
@@ -20,8 +21,8 @@ function isPublicPath(pathname: string): boolean {
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const url = readSupabaseUrl();
+  const key = readSupabasePublishableKey();
 
   // בלי מפתחות אין מה לאכוף. בפיתוח מקומי בלבד זה פותח את המסכים; על
   // Vercel (production/preview) חוסמים — משתנה שנמחק בטעות לא יפתח את

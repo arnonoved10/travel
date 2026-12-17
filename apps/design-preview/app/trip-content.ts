@@ -222,7 +222,7 @@ export function firstDateWithoutActivity(tripId: string, startDate: string, endD
   while (d <= endDate) {
     if (!(map[d]?.length)) return d;
     const next = new Date(d);
-    next.setDate(next.getDate() + 1);
+    next.setUTCDate(next.getUTCDate() + 1);
     d = next.toISOString().slice(0, 10);
   }
   return null;
@@ -235,7 +235,7 @@ export function countDatesWithoutActivity(tripId: string, startDate: string, end
   while (d <= endDate) {
     if (!(map[d]?.length)) count += 1;
     const next = new Date(d);
-    next.setDate(next.getDate() + 1);
+    next.setUTCDate(next.getUTCDate() + 1);
     d = next.toISOString().slice(0, 10);
   }
   return count;

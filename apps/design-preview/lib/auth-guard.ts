@@ -1,4 +1,5 @@
 import { createSupabaseServerClient } from "./supabase/server";
+import { readSupabasePublishableKey, readSupabaseUrl } from "./supabase/env";
 
 /**
  * האם מותר לעקוף את בדיקת ההתחברות. רק בפיתוח מקומי בלי משתני Supabase —
@@ -6,7 +7,7 @@ import { createSupabaseServerClient } from "./supabase/server";
  * נמחק בטעות שם. שם ההתנהגות הנכונה היא לחסום, לא לפתוח הכל.
  */
 export function isLocalDevWithoutAuth(): boolean {
-  const hasSupabase = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+  const hasSupabase = Boolean(readSupabaseUrl() && readSupabasePublishableKey());
   return !hasSupabase && !process.env.VERCEL;
 }
 
