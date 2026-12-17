@@ -41,8 +41,21 @@ export function estimatedMinutesForKm(km: number): number {
   return Math.round((km / ASSUMED_AVG_SPEED_KMH) * 60);
 }
 
+/** יחידות זמן בעברית תקינה: "שעה"/"שעתיים" ולא "1 שעות"/"2 שעות". */
+export function hebrewMinutes(m: number): string {
+  return m === 1 ? "דקה" : `${m} דקות`;
+}
+export function hebrewHours(h: number): string {
+  return h === 1 ? "שעה" : h === 2 ? "שעתיים" : `${h} שעות`;
+}
+export function hebrewDays(d: number): string {
+  return d === 1 ? "יום" : d === 2 ? "יומיים" : `${d} ימים`;
+}
+
 export function formatKm(km: number): string {
-  if (km < 1) return `${Math.round(km * 1000)} מ'`;
+  // מעגלים קודם למטרים: 0.9996 ק"מ הוא 1000 מ' = 1 ק"מ, לא "1000 מ'".
+  const meters = Math.round(km * 1000);
+  if (meters < 1000) return `${meters} מ'`;
   return `${km.toLocaleString("he-IL", { maximumFractionDigits: km < 10 ? 1 : 0 })} ק"מ`;
 }
 
@@ -50,7 +63,7 @@ export function formatMinutes(totalMinutes: number): string {
   if (totalMinutes < 1) return "פחות מדקה";
   const h = Math.floor(totalMinutes / 60);
   const m = totalMinutes % 60;
-  if (h === 0) return `${m} דקות`;
-  if (m === 0) return `${h} שעות`;
-  return `${h} שעות ו-${m} דקות`;
+  if (h === 0) return hebrewMinutes(m);
+  if (m === 0) return hebrewHours(h);
+  return `${hebrewHours(h)} ו-${hebrewMinutes(m)}`;
 }

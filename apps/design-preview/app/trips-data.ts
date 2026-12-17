@@ -1,5 +1,9 @@
 import { TRIP_STOP_COUNTRIES, TRIP_LAST_DAY, today, loadJSON, saveJSON, nextId, SK, tripScopedKey, notifyStorageFailure } from "./wallet-data";
 import { putImage, deleteImages, PROFILE_PHOTO_ID } from "./image-store";
+import { diffDaysISO, shiftTripContent } from "./trip-stats";
+import type { TripStop, TripActivity } from "./trip-content";
+import type { Booking } from "./bookings-data";
+import type { Expense, TripBudget } from "./wallet-data";
 
 /**
  * מאגר-הטיולים המשותף למסכי "דף הבית" / "הטיולים שלי" / "סקירת הטיול" /
@@ -122,6 +126,8 @@ export const TRIP_SCOPED_BASE_KEYS: string[] = [
   SK.geoCountry,
   SK.deposits,
   SK.lastBackupAt,
+  SK.companions,
+  SK.settlements,
   "design-preview-trip-stops-v1",
   "design-preview-trip-activities-v1",
   "design-preview-bookings-v1",
@@ -404,4 +410,67 @@ export function setActiveTrip(id: string, referenceDate = today()): DemoTrip | n
     updateTrip(t.id, { status: new Date(t.endDate) < new Date(referenceDate) ? "completed" : "upcoming" });
   }
   return updateTrip(id, { status: "active" });
+}
+
+// ============================== קריאת נתוני טיול כלשהו (דוח/סטטיסטיקות) ==============================
+
+// אותם מפתחות-בסיס בדיוק כמו ב-trip-content.ts / bookings-data.ts (ר'
+// TRIP_SCOPED_BASE_KEYS למעלה) — מחרוזות מפורשות ולא import, כדי לא ליצור
+// מעגל-ייבוא (bookings-data.ts כבר מייבא מכאן).
+const SK_STOPS_BASE = "design-preview-trip-stops-v1";
+const SK_ACTIVITIES_BASE = "design-preview-trip-activities-v1";
+const SK_BOOKINGS_BASE = "design-preview-bookings-v1";
+
+export interface TripSnapshot {
+  stops: TripStop[];
+  activities: Record<string, TripActivity[]>;
+  bookings: Booking[];
+  expenses: Expense[];
+  baseCurrency: string;
+  budget: TripBudget | null;
+}
+
+/** קוראת (קריאה-בלבד) את כל הנתונים התלויי-טיול של טיול מסוים לפי מזהה
+ * מפורש — לא דרך currentScopeTripId — כך שדוח/סטטיסטיקות של טיול שאינו
+ * הטיול-הפעיל מציגים את הנתונים *שלו*, לא של הפעיל. אותם מפתחות בדיוק
+ * (tripScopedKey) שהארנק/ההזמנות/המסלול כותבים אליהם. לקרוא רק אחרי mount. */
+export function readTripSnapshot(tripId: string): TripSnapshot {
+  // מבטיח שהמיגרציה החד-פעמית רצה לפני קריאה — אחרת טיול-פעיל של משתמש
+  // ותיק היה נראה ריק בדוח עד שמסך אחר יקרא currentScopeTripId.
+  currentScopeTripId();
+  return {
+    stops: loadJSON<TripStop[]>(tripScopedKey(SK_STOPS_BASE, tripId), []),
+    activities: loadJSON<Record<string, TripActivity[]>>(tripScopedKey(SK_ACTIVITIES_BASE, tripId), {}),
+    bookings: loadJSON<Booking[]>(tripScopedKey(SK_BOOKINGS_BASE, tripId), []),
+    expenses: loadJSON<Expense[]>(tripScopedKey(SK.expenses, tripId), []),
+    baseCurrency: loadJSON<string>(tripScopedKey(SK.baseCcy, tripId), "ILS"),
+    budget: loadJSON<TripBudget | null>(tripScopedKey(SK.budget, tripId), null),
+  };
+}
+
+// ============================== שכפול טיול ==============================
+
+/** יוצרת טיול חדש כעותק של טיול קיים: שם "עותק של …", אותו יעד ואותם
+ * נוסעים, ותחנות-המסלול + הפעילויות היומיות מוזזות כך שהיום הראשון של
+ * המקור נופל על newStartDate. לא מועתקים: הוצאות, הזמנות, ארנק/תקציב,
+ * אריזה ומעקב — הם שייכים לטיול המקורי בלבד. newEndDate נבחר ע"י המשתמש
+ * (ברירת-מחדל: אותו אורך כמו המקור). מחזירה null אם המקור לא נמצא. */
+export function duplicateTrip(sourceId: string, newStartDate: string, newEndDate: string): DemoTrip | null {
+  const source = findAnyTrip(sourceId);
+  if (!source || newEndDate < newStartDate) return null;
+  const snapshot = readTripSnapshot(sourceId);
+  const offset = diffDaysISO(source.startDate, newStartDate);
+  const shifted = shiftTripContent(snapshot.stops, snapshot.activities, offset, nextId);
+  const created = saveCustomTrip({
+    name: `עותק של ${source.name}`,
+    countryCode: source.countryCode,
+    startDate: newStartDate,
+    endDate: newEndDate,
+    nights: diffDaysISO(newStartDate, newEndDate),
+    adults: source.adults,
+    children: source.children,
+  });
+  saveJSON(tripScopedKey(SK_STOPS_BASE, created.id), shifted.stops.sort((a, b) => a.startDate.localeCompare(b.startDate)));
+  saveJSON(tripScopedKey(SK_ACTIVITIES_BASE, created.id), shifted.activities);
+  return created;
 }

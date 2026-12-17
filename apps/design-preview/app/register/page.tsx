@@ -116,6 +116,12 @@ export default function RegisterScreen() {
             <PrimaryButton type="submit" disabled={isSubmitting}>
               {isSubmitting ? "נרשם..." : "הרשמה"}
             </PrimaryButton>
+            <p style={{ fontSize: "11.5px", color: COLOR.textSecondary, textAlign: "center", margin: 0, lineHeight: 1.6 }}>
+              בהרשמה אתם מאשרים את{" "}
+              <Link href="/terms" style={{ color: COLOR.primaryLight }}>תנאי השימוש</Link>
+              {" "}ואת{" "}
+              <Link href="/privacy" style={{ color: COLOR.primaryLight }}>מדיניות הפרטיות</Link>.
+            </p>
           </Card>
 
           <p style={{ ...FONT.body, color: COLOR.textSecondary, textAlign: "center", margin: 0 }}>

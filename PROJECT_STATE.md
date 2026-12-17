@@ -1,5 +1,7 @@
 # PROJECT_STATE.md — מקור האמת למצב הפרויקט
 
+> **⚠️ 2026-12-17:** הקובץ הזה מתאר את `apps/web` (קפואה). המוצר הפעיל הוא `apps/design-preview` — המצב העדכני נמצא בראש `NEXT_STEPS.md` ("מצב עדכני (2026-12-17)") וב-`apps/design-preview/CONTINUATION.md`.
+
 **עודכן לאחרונה:** 2026-08-21 (סבב 11 — כל 18 ה-PARTIAL הנותרים נבדקו מחדש, 5 עברו ל-IMPLEMENTED — ראה `FEATURE_AUDIT.md` סעיף "עדכון 2026-08-21 (סבב 11)")
 **קרא גם:** **`NEXT_STEPS.md` (קרא את זה ראשון — לאן ממשיכים מכאן)**, `PROJECT_REQUIREMENTS.md` (מה האפליקציה אמורה לעשות), `DECISIONS.md` (למה הוחלט מה שהוחלט), `01_architecture_v2.md` (ארכיטקטורת הנתונים המלאה), `packages/db/prisma/schema.prisma` (סכימה בפועל).
 

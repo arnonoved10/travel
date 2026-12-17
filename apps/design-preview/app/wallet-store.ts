@@ -13,6 +13,8 @@ import {
   type ConversionRecord,
   type Deposit,
   type TripBudget,
+  type Companion,
+  loadCompanions,
   SK,
   loadJSON,
   saveJSON,
@@ -28,6 +30,10 @@ import {
 } from "./wallet-data";
 import { currentScopeTripId, activeTrip } from "./trips-data";
 import { putImage, deleteImage } from "./image-store";
+import { isPaidByMe as paidByMe } from "./split-logic";
+
+// הוצאה ששילם שותף (לא אני) לא יוצאת מהארנק/מהכרטיס שלי — החוב כלפיו
+// מחושב במסך "שותפים וחלוקת הוצאות", לא ביתרות.
 
 /**
  * Hook משותף לכל מסכי-הארנק החדשים (16-21) — חילוץ מדויק (לא שכתוב) של
@@ -49,6 +55,9 @@ export function useWalletStore() {
   const [additions, setAdditions] = useState<MoneyAddition[]>([]);
   const [conversions, setConversions] = useState<ConversionRecord[]>([]);
   const [deposits, setDeposits] = useState<Deposit[]>([]);
+  // לקריאה בלבד כאן (לבחירת "מי שילם"/"בין מי מתחלק" בטופס-ההוצאה); הניהול
+  // עצמו (הוספה/עריכה/מחיקה) נעשה במסך /trips/[id]/companions.
+  const [companions, setCompanions] = useState<Companion[]>([]);
   const [baseCurrency, setBaseCurrency] = useState("ILS");
   const [budget, setBudgetState] = useState<TripBudget | null>(null);
   const [manualCountryCode, setManualCountryCode] = useState<string | null>(null);
@@ -87,6 +96,7 @@ export function useWalletStore() {
     setAdditions(loadJSON(tripScopedKey(SK.additions, tripId), []));
     setConversions(loadJSON(tripScopedKey(SK.conversions, tripId), []));
     setDeposits(loadJSON(tripScopedKey(SK.deposits, tripId), []));
+    setCompanions(loadCompanions(tripId));
     setBaseCurrency(loadJSON(tripScopedKey(SK.baseCcy, tripId), "ILS"));
     setBudgetState(loadJSON<TripBudget | null>(tripScopedKey(SK.budget, tripId), null));
     setManualCountryCode(loadJSON<string | null>(tripScopedKey(SK.manualCountry, tripId), null));
@@ -345,31 +355,45 @@ export function useWalletStore() {
       if (previousReceiptId) deleteImage(previousReceiptId).catch((err) => console.error("saveExpense: deleteImage failed:", err));
     }
     if (existingId) {
+      const previous = expenses.find((e) => e.id === existingId);
+      // שדות-חלוקה: טופס-ההוצאה מעביר אותם תמיד במפורש (undefined = הוסרו),
+      // וסנכרון-מלון (bookings-data.ts) לא מעביר אותם כלל — ולכן נשמרים.
       setExpenses((prev) => prev.map((e) => (e.id === existingId ? { ...e, ...patch, receiptId } : e)));
+      // עריכה לא מתקנת יתרות לפי שינוי-סכום (התנהגות קיימת) — אבל מעבר בין
+      // "אני שילמתי" ל"שותף שילם" כן משנה אם הכסף יצא מהארנק שלי בכלל.
+      const merged = previous ? { ...previous, ...patch } : null;
+      if (previous && merged && paidByMe(previous) !== paidByMe(merged)) applyExpenseWalletEffect(paidByMe(merged) ? merged : previous, paidByMe(merged) ? 1 : -1);
     } else {
       const expense: Expense = { id: nextId("tx"), ...patch, receiptId };
       setExpenses((prev) => [expense, ...prev]);
-      if (patch.paymentMethod !== "credit") {
-        adjustBalance(patch.currency, -patch.amount, patch.amount);
-      } else {
-        setBalances((prev) => {
-          const idx = prev.findIndex((b) => b.code === patch.currency);
-          if (idx === -1) return [...prev, { code: patch.currency, balance: 0, spent: patch.amount, lastUpdated: today() }];
-          const arr = [...prev];
-          arr[idx] = { ...arr[idx]!, spent: arr[idx]!.spent + patch.amount, lastUpdated: today() };
-          return arr;
-        });
-      }
+      if (paidByMe(patch)) applyExpenseWalletEffect(patch, 1);
     }
     showToast(existingId ? "ההוצאה עודכנה" : "ההוצאה נוספה");
+  }
+  /** sign=1: ההוצאה יורדת מהארנק (מזומן) / נספרת על הכרטיס (אשראי);
+   * sign=-1: ביטול אותה השפעה בדיוק. */
+  function applyExpenseWalletEffect(e: Pick<Expense, "currency" | "amount" | "paymentMethod">, sign: 1 | -1) {
+    if (e.paymentMethod !== "credit") {
+      adjustBalance(e.currency, -sign * e.amount, sign * e.amount);
+      return;
+    }
+    setBalances((prev) => {
+      const idx = prev.findIndex((b) => b.code === e.currency);
+      if (idx === -1) return sign > 0 ? [...prev, { code: e.currency, balance: 0, spent: e.amount, lastUpdated: today() }] : prev;
+      const arr = [...prev];
+      arr[idx] = { ...arr[idx]!, spent: Math.max(0, arr[idx]!.spent + sign * e.amount), lastUpdated: today() };
+      return arr;
+    });
   }
   function deleteExpense(id: string) {
     const idx = expenses.findIndex((e) => e.id === id);
     const tx = expenses[idx]!;
     pendingDeleteExpense.current = { tx, index: idx };
     setExpenses((prev) => prev.filter((e) => e.id !== id));
-    if (tx.paymentMethod !== "credit") adjustBalance(tx.currency, tx.amount, -tx.amount);
-    else setBalances((prev) => prev.map((b) => (b.code === tx.currency ? { ...b, spent: Math.max(0, b.spent - tx.amount) } : b)));
+    if (paidByMe(tx)) {
+      if (tx.paymentMethod !== "credit") adjustBalance(tx.currency, tx.amount, -tx.amount);
+      else setBalances((prev) => prev.map((b) => (b.code === tx.currency ? { ...b, spent: Math.max(0, b.spent - tx.amount) } : b)));
+    }
     showToast(`"${tx.title}" נמחקה`, "בטל", () => {
       const pending = pendingDeleteExpense.current;
       if (!pending) return;
@@ -378,8 +402,10 @@ export function useWalletStore() {
         arr.splice(pending.index, 0, pending.tx);
         return arr;
       });
-      if (pending.tx.paymentMethod !== "credit") adjustBalance(pending.tx.currency, -pending.tx.amount, pending.tx.amount);
-      else setBalances((prev) => prev.map((b) => (b.code === pending.tx.currency ? { ...b, spent: b.spent + pending.tx.amount } : b)));
+      if (paidByMe(pending.tx)) {
+        if (pending.tx.paymentMethod !== "credit") adjustBalance(pending.tx.currency, -pending.tx.amount, pending.tx.amount);
+        else setBalances((prev) => prev.map((b) => (b.code === pending.tx.currency ? { ...b, spent: b.spent + pending.tx.amount } : b)));
+      }
       pendingDeleteExpense.current = null; // מסמן "הביטול קרה בפועל" עבור הבדיקה המושהית למטה
       setToast(null);
     });
@@ -493,7 +519,9 @@ export function useWalletStore() {
   }, [balances, baseCurrency, rates.data]);
 
   return {
+    tripId,
     hydrated,
+    companions,
     balances,
     expenses,
     cards,

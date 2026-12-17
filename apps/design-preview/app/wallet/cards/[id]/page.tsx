@@ -4,6 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ScreenShell, ScreenHeader, Card, Badge, Money, PrimaryButton, DangerButton, COLOR, SPACE } from "../../../design-system";
 import { formatMoney, currencyMeta } from "../../../wallet-data";
 import { useWalletStore } from "../../../wallet-store";
+import { isPaidByMe } from "../../../split-logic";
 
 /** פיקדון בכרטיס: כל עוד לא הוחזר הוא נספר כמוחזק על הכרטיס (מציג "מוחזק"),
  * וברגע שהוא מסומן כהוחזר הוא לא נספר יותר בסכום המוחזק אלא מוצג כשורת
@@ -27,7 +28,8 @@ export default function CardDetailsScreen() {
     );
   }
 
-  const cardExpenses = store.expenses.filter((e) => e.cardId === card.id).sort((a, b) => (a.date < b.date ? 1 : -1));
+  // הוצאה ששילם שותף לא יורדת מהכרטיס שלי, גם אם נשמר עליה cardId ישן.
+  const cardExpenses = store.expenses.filter((e) => e.cardId === card.id && isPaidByMe(e)).sort((a, b) => (a.date < b.date ? 1 : -1));
   const cardDeposits = store.deposits
     .filter((d) => d.paymentMethod === "credit" && d.cardId === card.id)
     .sort((a, b) => (a.dateGiven < b.dateGiven ? 1 : -1));

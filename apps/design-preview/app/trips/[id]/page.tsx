@@ -2,14 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ScreenShell, ScreenHeader, Card, ElevatedCard, Badge, PrimaryButton, DangerButton, Field, Money, COLOR, SPACE, ShareIcon, SuitcaseIcon, CalendarIcon, ProfileIcon, inputStyle } from "../../design-system";
+import { ScreenShell, ScreenHeader, Card, ElevatedCard, Badge, PrimaryButton, DangerButton, Field, Money, COLOR, SPACE, ShareIcon, SuitcaseIcon, CalendarIcon, ProfileIcon, ChevronIcon, inputStyle } from "../../design-system";
 import { FlagIcon } from "../../country-currency-data";
 import { CountryPickerButton } from "../../pickers";
-import { findAnyTrip, updateTrip, deleteCustomTrip, setActiveTrip, type DemoTrip } from "../../trips-data";
-import { loadStops, countActivities, type TripStop } from "../../trip-content";
+import { findAnyTrip, updateTrip, deleteCustomTrip, setActiveTrip, duplicateTrip, activeTrip, type DemoTrip } from "../../trips-data";
+import { loadStops, loadActivities, countActivities, type TripStop } from "../../trip-content";
+import { addDaysISO, diffDaysISO, shiftTripContent, countOutOfRange } from "../../trip-stats";
 import { DateRangePicker } from "../../date-range-picker";
 import { useWalletStore } from "../../wallet-store";
-import { formatMoney } from "../../wallet-data";
+import { formatMoney, today } from "../../wallet-data";
 
 export default function TripOverviewScreen() {
   const router = useRouter();
@@ -19,6 +20,7 @@ export default function TripOverviewScreen() {
   const [activityCount, setActivityCount] = useState(0);
   const [editingDates, setEditingDates] = useState(false);
   const [editingDetails, setEditingDetails] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   // תמיד נקרא (חוקי-Hooks), גם אם הטיול הזה אינו הפעיל — אבל מה שהוא
   // מחזיר שייך תמיד ל"הטיול הפעיל" (currentScopeTripId), ולכן משתמשים בו
   // בפועל רק כש-canEditRoute (למטה) אמיתי, אחרת היינו מציגים תקציב/הוצאות
@@ -159,6 +161,13 @@ export default function TripOverviewScreen() {
         />
       </Card>
 
+      <Card>
+        <div style={{ fontSize: "14px", fontWeight: 700, color: COLOR.textPrimary, marginBottom: SPACE.xs }}>כלים לטיול</div>
+        <SummaryRow label="דוח טיול להדפסה / PDF" value="" badge={<ChevronIcon />} onClick={() => router.push(`/trips/${trip.id}/report`)} />
+        <SummaryRow label="מלווים וחלוקת הוצאות" value="" badge={<ChevronIcon />} onClick={() => router.push(`/trips/${trip.id}/companions`)} />
+        <SummaryRow label="שכפול הטיול לתאריכים חדשים" value="" badge={<ChevronIcon />} onClick={() => setDuplicating(true)} last />
+      </Card>
+
       <div style={{ display: "flex", gap: SPACE.sm }}>
         <DangerButton
           onClick={() => {
@@ -198,12 +207,97 @@ export default function TripOverviewScreen() {
           }}
         />
       ) : null}
+
+      {duplicating ? (
+        <DuplicateTripSheet
+          trip={trip}
+          onClose={() => setDuplicating(false)}
+          onCreate={(startDate, endDate) => {
+            const created = duplicateTrip(trip.id, startDate, endDate);
+            setDuplicating(false);
+            if (created) router.push(`/trips/${created.id}`);
+            else alert("שכפול הטיול נכשל — הטיול המקורי לא נמצא או שהתאריכים לא תקינים.");
+          }}
+        />
+      ) : null}
     </ScreenShell>
   );
 }
 
 function fmt(iso: string) {
   return new Date(iso).toLocaleDateString("he-IL", { day: "2-digit", month: "2-digit" });
+}
+
+/** שכפול טיול (הועבר מ-apps/web .../duplicate): המשתמש בוחר תאריכים
+ * לעותק (ברירת-מחדל לסיום: אותו אורך כמו המקור), והמסלול/הפעילויות מוזזים
+ * כך שהיום הראשון של המקור נופל על תאריך-ההתחלה החדש. הוצאות/הזמנות לא
+ * מועתקות — נאמר במפורש בגיליון כדי שלא יהיה ניחוש. */
+function DuplicateTripSheet({ trip, onClose, onCreate }: { trip: DemoTrip; onClose: () => void; onCreate: (startDate: string, endDate: string) => void }) {
+  const [range, setRange] = useState<{ start: string; end: string } | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [content] = useState(() => ({ stops: loadStops(trip.id), activities: loadActivities(trip.id) }));
+  const sourceDays = diffDaysISO(trip.startDate, trip.endDate) + 1;
+  const activityDays = Object.values(content.activities).filter((l) => l?.length).length;
+  // saveCustomTrip הופך עותק שטווח-התאריכים שלו כולל את היום לטיול הפעיל
+  // (ומוריד את הפעיל הנוכחי) — מציגים את זה במפורש לפני האישור.
+  const [currentActive] = useState(() => activeTrip());
+  const todayISO = today();
+  const willBecomeActive = !!range && range.start <= todayISO && range.end >= todayISO;
+
+  const outOfRange = range
+    ? countOutOfRange(shiftTripContent(content.stops, content.activities, diffDaysISO(trip.startDate, range.start), (p) => p), range.start, range.end)
+    : null;
+
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+      <div onClick={onClose} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.6)" }} />
+      <div role="dialog" aria-modal="true" aria-label="שכפול טיול" style={{ position: "relative", width: "100%", maxWidth: "480px", background: "#0e1930", borderTop: "1px solid rgba(120,150,200,0.2)", borderTopLeftRadius: "20px", borderTopRightRadius: "20px", padding: "16px", maxHeight: "85vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: SPACE.md }}>
+        <div style={{ fontSize: "15px", fontWeight: 800, color: "#f4f6fb" }}>שכפול הטיול</div>
+        <div style={{ fontSize: "12.5px", color: COLOR.textSecondary, lineHeight: 1.6 }}>
+          ייווצר טיול חדש בשם <strong style={{ color: COLOR.textPrimary }}>עותק של {trip.name}</strong> עם אותו יעד ונוסעים, {content.stops.length} תחנות ופעילויות ב-{activityDays} ימים — מוזזים לתאריכים החדשים.
+          <br />
+          הוצאות, הזמנות, תקציב ורשימת אריזה <strong style={{ color: COLOR.textPrimary }}>לא</strong> מועתקים.
+        </div>
+        <Field label="תאריכי העותק">
+          <button type="button" onClick={() => setPicking(true)} style={{ ...inputStyle, textAlign: "start", cursor: "pointer" }}>
+            {range ? `${fmt(range.start)} - ${fmt(range.end)} (${diffDaysISO(range.start, range.end) + 1} ימים)` : "בחירת תאריך התחלה וסיום"}
+          </button>
+        </Field>
+        <div style={{ fontSize: "11.5px", color: COLOR.textSecondary }}>אורך הטיול המקורי: {sourceDays} ימים ({fmt(trip.startDate)} - {fmt(trip.endDate)}). כדי לשמור על אותו אורך, לחצו פעמיים על יום ההתחלה ביומן — תאריך הסיום יושלם אוטומטית.</div>
+        {outOfRange && (outOfRange.stops > 0 || outOfRange.activityDays > 0) ? (
+          <div style={{ fontSize: "12px", color: COLOR.warning }}>
+            שימו לב: {outOfRange.stops > 0 ? `${outOfRange.stops} תחנות` : ""}
+            {outOfRange.stops > 0 && outOfRange.activityDays > 0 ? " ו-" : ""}
+            {outOfRange.activityDays > 0 ? `פעילויות ב-${outOfRange.activityDays} ימים` : ""} יחרגו מתאריכי העותק. הן יועתקו בכל זאת ותוכלו לערוך אותן בתוכנית.
+          </div>
+        ) : null}
+        {willBecomeActive ? (
+          <div role="note" style={{ fontSize: "12px", color: COLOR.warning, lineHeight: 1.6 }}>
+            שימו לב: התאריכים שבחרתם כוללים את היום, ולכן העותק יהפוך ל<strong>טיול הפעיל</strong>
+            {currentActive && currentActive.id !== trip.id ? <> במקום &quot;{currentActive.name}&quot;</> : currentActive ? <> במקום הטיול הזה</> : null}
+            {" "}— הארנק, המסלול והבית יציגו מעכשיו את העותק. אפשר להחזיר את הטיול הקודם כפעיל בכל רגע מסקירת הטיול שלו.
+          </div>
+        ) : null}
+        <PrimaryButton disabled={!range} onClick={() => range && onCreate(range.start, range.end)}>
+          יצירת עותק
+        </PrimaryButton>
+      </div>
+      {picking ? (
+        <DateRangePicker
+          title="תאריכים לעותק הטיול"
+          initialStartDate={range?.start}
+          initialEndDate={range?.end}
+          onClose={() => setPicking(false)}
+          onConfirm={(start, end) => {
+            // בחירת יום אחד בלבד (התחלה = סיום) מתפרשת כ"תאריך התחלה" — הסיום
+            // משלים אוטומטית לאותו אורך כמו המקור, כמו באפליקציה הישנה.
+            setRange({ start, end: start === end && sourceDays > 1 ? addDaysISO(start, sourceDays - 1) : end });
+            setPicking(false);
+          }}
+        />
+      ) : null}
+    </div>
+  );
 }
 
 function EditTripDetailsSheet({ trip, onClose, onSave }: { trip: DemoTrip; onClose: () => void; onSave: (patch: Partial<Omit<DemoTrip, "id">>) => void }) {

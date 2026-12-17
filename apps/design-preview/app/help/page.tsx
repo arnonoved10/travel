@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useRef, useState } from "react";
-import { ScreenShell, SPACE } from "../design-system";
+import { ScreenShell, Card, COLOR, SPACE } from "../design-system";
 import { HelpSection, AboutSection } from "../more/page";
 import { ToastBar } from "../toast-bar";
 
@@ -23,6 +24,10 @@ export default function HelpScreen() {
       <div style={{ marginTop: SPACE.lg }}>
         <AboutSection onBack={() => router.back()} />
       </div>
+      <Card style={{ display: "flex", justifyContent: "space-around", fontSize: "13px" }}>
+        <Link href="/privacy" style={{ color: COLOR.primaryLight, fontWeight: 600 }}>מדיניות פרטיות</Link>
+        <Link href="/terms" style={{ color: COLOR.primaryLight, fontWeight: 600 }}>תנאי שימוש</Link>
+      </Card>
       <ToastBar toast={toast} />
     </ScreenShell>
   );

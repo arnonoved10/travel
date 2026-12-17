@@ -1,5 +1,6 @@
 import { CURRENCY_META, COUNTRY_BY_CODE, type CountryEntry } from "./country-currency-data";
 import { getImage, putImage } from "./image-store";
+import { ME_ID, payerOf, myShareOf, type SplitMode } from "./split-logic";
 
 /**
  * לוגיקה/טיפוסים/אחסון משותפים לארנק (wallet/page.tsx) ולמסך "עוד"
@@ -99,6 +100,36 @@ export interface Expense {
    * את זה ישירות בהוצאה או בתאריך של מלון, זה יכנס כהוצאה" — אחד או השני,
    * לא כפול. */
   bookingId?: string;
+  /** חלוקת-הוצאה בין שותפי-הטיול (ר' split-logic.ts) — כל השדות אופציונליים
+   * ותוספתיים: הוצאה בלעדיהם = "אני שילמתי, לא משותפת", בדיוק כמו קודם.
+   * paidBy: ME_ID ("me") או מזהה-שותף. splitWith: מזהי-המשתתפים (כולל
+   * "me" אם גם אני חלק). splitAmounts: לכל משתתף, במטבע ההוצאה, רק במצב
+   * "custom". */
+  paidBy?: string;
+  splitWith?: string[];
+  splitMode?: SplitMode;
+  splitAmounts?: Record<string, number>;
+}
+/** שותף-טיול (לחלוקת הוצאות). "אני" לא נשמר כאן — הוא משתתף מובלע
+ * (ME_ID ב-split-logic.ts). נשמר לכל טיול בנפרד (tripScopedKey). */
+export interface Companion {
+  id: string;
+  name: string;
+  phone?: string;
+  email?: string;
+  color?: string;
+  createdAt: string;
+}
+/** החזר שבוצע בפועל בין שניים ("סמן כסגור") — fromId שילם ל-toId,
+ * במטבע שנרשם (בד"כ מטבע-הבסיס של הטיול). */
+export interface Settlement {
+  id: string;
+  fromId: string;
+  toId: string;
+  amount: number;
+  currency: string;
+  date: string;
+  note?: string;
 }
 /** פיקדון (מלון/רכב שכור/וכו') — סכום שמוחזק זמנית ואמור לחזור, לא הוצאה
  * אמיתית: יורד מהארנק/נספר על הכרטיס כשניתן, וחוזר/מזוכה כשמסמנים
@@ -221,6 +252,8 @@ export const SK = {
   settings: "design-preview-settings-v1",
   customCategories: "design-preview-wallet-custom-categories-v1",
   deposits: "design-preview-wallet-deposits-v1",
+  companions: "design-preview-trip-companions-v1",
+  settlements: "design-preview-trip-settlements-v1",
 };
 
 // כל מפתחות ה-localStorage שבשימוש בכל design-preview (ארנק + עוד + מסמכים
@@ -278,6 +311,31 @@ export function saveJSON(key: string, value: unknown) {
     console.error(`saveJSON failed for key "${key}":`, err);
     notifyStorageFailure();
   }
+}
+
+// ============================== שותפי-טיול והחזרים ==============================
+
+export const COMPANION_COLORS = ["#43d6aa", "#4f8fe0", "#f5a544", "#e0699a", "#8a5adf", "#2dd4bf", "#facc15", "#ef6f61"];
+/** צבע-ברירת-מחדל דטרמיניסטי לשותף שלא בחר צבע (לפי המזהה, לא רנדומלי). */
+export function companionColor(companion: Pick<Companion, "id" | "color">): string {
+  if (companion.color) return companion.color;
+  let hash = 0;
+  for (let i = 0; i < companion.id.length; i++) hash = (hash * 31 + companion.id.charCodeAt(i)) >>> 0;
+  return COMPANION_COLORS[hash % COMPANION_COLORS.length]!;
+}
+export function loadCompanions(tripId: string): Companion[] {
+  const list = loadJSON<Companion[]>(tripScopedKey(SK.companions, tripId), []);
+  return Array.isArray(list) ? list : [];
+}
+export function saveCompanions(tripId: string, companions: Companion[]) {
+  saveJSON(tripScopedKey(SK.companions, tripId), companions);
+}
+export function loadSettlements(tripId: string): Settlement[] {
+  const list = loadJSON<Settlement[]>(tripScopedKey(SK.settlements, tripId), []);
+  return Array.isArray(list) ? list : [];
+}
+export function saveSettlements(tripId: string, settlements: Settlement[]) {
+  saveJSON(tripScopedKey(SK.settlements, tripId), settlements);
 }
 
 // התאריך המקומי של המכשיר (לא UTC): אחרת בישראל בין חצות ל-02:00/03:00
@@ -391,6 +449,9 @@ export interface WalletState {
   receipts: Record<string, string>;
   baseCurrency: string;
   budget: TripBudget | null;
+  /** אופציונליים — גיבויים ישנים לא כוללים אותם. */
+  companions?: Companion[];
+  settlements?: Settlement[];
 }
 
 export function buildBackupBlob(state: WalletState): Blob {
@@ -422,17 +483,25 @@ export function parseBackupJSON(raw: string): WalletState | null {
       receipts: parsed.receipts && typeof parsed.receipts === "object" ? parsed.receipts : {},
       baseCurrency: typeof parsed.baseCurrency === "string" ? parsed.baseCurrency : "ILS",
       budget: parsed.budget && typeof parsed.budget.amount === "number" && typeof parsed.budget.currency === "string" ? parsed.budget : null,
+      companions: Array.isArray(parsed.companions) ? parsed.companions : undefined,
+      settlements: Array.isArray(parsed.settlements) ? parsed.settlements : undefined,
     };
   } catch {
     return null;
   }
 }
 
-export function buildExpenseReportCSV(expenses: Expense[], cards: CreditCardInfo[]): string {
-  const rows = [["תאריך", "שעה", "כותרת", "קטגוריה", "מטבע", "סכום", "טיפ", "אמצעי תשלום", "כרטיס", "בית עסק"]];
+/** "סכום" = סכום ההוצאה המלא; "החלק שלי" = myShareOf (ר' split-logic.ts);
+ * "שילם/ה" = מי ששילם בפועל (שתי העמודות נוספו בסוף, כדי לא להזיז עמודות קיימות). companions אופציונלי — בלעדיו שם-שותף מוצג
+ * כ"שותף". */
+export function buildExpenseReportCSV(expenses: Expense[], cards: CreditCardInfo[], companions: Companion[] = []): string {
+  const rows = [["תאריך", "שעה", "כותרת", "קטגוריה", "מטבע", "סכום", "טיפ", "אמצעי תשלום", "כרטיס", "בית עסק", "החלק שלי", "שילם/ה"]];
   for (const e of expenses) {
-    const card = cards.find((c) => c.id === e.cardId);
-    rows.push([e.date, e.time ?? "", e.title, e.category, e.currency, String(e.amount), e.tipAmount ? String(e.tipAmount) : "", PAYMENT_METHOD_LABEL[e.paymentMethod], card ? `${card.nickname} (${card.last4})` : "", e.merchant ?? ""]);
+    const payer = payerOf(e);
+    const paidByMe = payer === ME_ID;
+    const card = paidByMe ? cards.find((c) => c.id === e.cardId) : undefined;
+    const payerName = paidByMe ? "אני" : companions.find((c) => c.id === payer)?.name ?? "שותף";
+    rows.push([e.date, e.time ?? "", e.title, e.category, e.currency, String(e.amount), e.tipAmount ? String(e.tipAmount) : "", paidByMe ? PAYMENT_METHOD_LABEL[e.paymentMethod] : "", card ? `${card.nickname} (${card.last4})` : "", e.merchant ?? "", String(myShareOf(e)), payerName]);
   }
   return rows.map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
 }
@@ -462,6 +531,8 @@ export async function readWalletStateFromStorage(tripId: string): Promise<Wallet
     receipts,
     baseCurrency: loadJSON(tripScopedKey(SK.baseCcy, tripId), "ILS"),
     budget: loadJSON<TripBudget | null>(tripScopedKey(SK.budget, tripId), null),
+    companions: loadCompanions(tripId),
+    settlements: loadSettlements(tripId),
   };
 }
 export async function writeWalletStateToStorage(state: WalletState, tripId: string): Promise<void> {
@@ -480,6 +551,9 @@ export async function writeWalletStateToStorage(state: WalletState, tripId: stri
   }
   saveJSON(tripScopedKey(SK.baseCcy, tripId), state.baseCurrency);
   saveJSON(tripScopedKey(SK.budget, tripId), state.budget);
+  // רק אם הגיבוי כולל אותם — שחזור גיבוי ישן לא מוחק שותפים/החזרים קיימים.
+  if (state.companions) saveCompanions(tripId, state.companions);
+  if (state.settlements) saveSettlements(tripId, state.settlements);
 }
 
 // ============================== מטבע מקומי — זיהוי אוטומטי ==============================

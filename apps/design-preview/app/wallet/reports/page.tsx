@@ -6,6 +6,7 @@ import { formatMoney, categoryColor, type Category } from "../../wallet-data";
 import { CurrencyPickerButton } from "../../pickers";
 import { useWalletStore } from "../../wallet-store";
 import { activeTrip, type DemoTrip } from "../../trips-data";
+import { myShareOf, isSharedExpense } from "../../split-logic";
 
 const CATEGORY_COLOR: Record<Category, string> = {
   מלון: "#4f8fe0",
@@ -28,7 +29,10 @@ export default function ReportsScreen() {
 
   if (!store.hydrated) return null;
 
-  const totalSpent = store.expenses.reduce((sum, e) => sum + (store.convertAmount(e.amount, e.currency, "ILS") ?? 0), 0);
+  // "הוצאנו" = החלק שלי (myShareOf) — הוצאה משותפת נספרת רק בחלקי, לא
+  // משנה מי שילם; כך גם התקציב והפילוח (ר' split-logic.ts).
+  const hasShared = store.expenses.some(isSharedExpense);
+  const totalSpent = store.expenses.reduce((sum, e) => sum + (store.convertAmount(myShareOf(e), e.currency, "ILS") ?? 0), 0);
 
   // "ימי-הוצאה" — כמה ימים שונים יש בהם לפחות הוצאה אחת, לצורך "ממוצע
   // ליום" — אותה שיטת-חישוב כמו ב-wallet/page.tsx, לא המצאה חדשה.
@@ -36,7 +40,8 @@ export default function ReportsScreen() {
 
   const byCategory = new Map<Category, { total: number; count: number }>();
   for (const e of store.expenses) {
-    const ils = store.convertAmount(e.amount, e.currency, "ILS") ?? 0;
+    if (isSharedExpense(e) && myShareOf(e) === 0) continue; // הוצאה משותפת שאני לא חלק ממנה
+    const ils = store.convertAmount(myShareOf(e), e.currency, "ILS") ?? 0;
     const row = byCategory.get(e.category) ?? { total: 0, count: 0 };
     row.total += ils;
     row.count += 1;
@@ -49,8 +54,9 @@ export default function ReportsScreen() {
   const tipsByCategory = new Map<Category, number>();
   let totalTips = 0;
   for (const e of store.expenses) {
-    if (!e.tipAmount) continue;
-    const ils = store.convertAmount(e.tipAmount, e.currency, "ILS") ?? 0;
+    if (!e.tipAmount || !(e.amount > 0)) continue;
+    // החלק שלי בטיפ — באותו יחס כמו החלק שלי בהוצאה כולה.
+    const ils = store.convertAmount((e.tipAmount * myShareOf(e)) / e.amount, e.currency, "ILS") ?? 0;
     tipsByCategory.set(e.category, (tipsByCategory.get(e.category) ?? 0) + ils);
     totalTips += ils;
   }
@@ -69,6 +75,7 @@ export default function ReportsScreen() {
       <ScreenHeader title="דוחות ותקציב" />
 
       <BudgetCard store={store} totalSpent={totalSpent} />
+      {hasShared ? <div style={{ fontSize: "11px", color: COLOR.textSecondary, marginTop: `-${SPACE.sm}px` }}>כל הסכומים בדוח כוללים רק את החלק שלי בהוצאות משותפות</div> : null}
 
       <div>
         <div style={{ fontSize: "13.5px", fontWeight: 700, color: COLOR.textPrimary, marginBottom: SPACE.sm }}>תזרים כספים</div>

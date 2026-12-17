@@ -1,5 +1,6 @@
 import { loadJSON, saveJSON, nextId, tripScopedKey, type PaymentMethod, type Expense } from "./wallet-data";
 import { currentScopeTripId } from "./trips-data";
+import { scaleSplitAmounts } from "./split-logic";
 
 /**
  * הזמנות (מלונות/טיסות/תחבורה/רכבים/אטרקציות) למסכי "ההזמנות שלי" ו"פרטי
@@ -140,6 +141,12 @@ export function syncHotelExpense(
       date: booking.checkIn,
       paymentMethod: booking.hotelPriceMethod ?? "cash",
       bookingId: booking.id,
+      // שדות-החלוקה עצמם נשמרים (saveExpense ממזג) — אבל חלוקה מותאמת חייבת
+      // לעקוב אחרי שינוי-מחיר, אחרת היא לא מסתכמת יותר והוצאת-המלון נעלמת
+      // בשקט מ"מי חייב למי". מתאימים אותה יחסית, מדויק לסנט.
+      ...(linked && linked.splitMode === "custom" && linked.splitAmounts && linked.splitWith && linked.amount !== booking.hotelPriceAmount
+        ? { splitAmounts: scaleSplitAmounts(linked.splitAmounts, linked.splitWith, booking.hotelPriceAmount!) }
+        : {}),
     },
     null,
     linked?.id,

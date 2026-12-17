@@ -2,11 +2,19 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { readSupabasePublishableKey, readSupabaseUrl } from "./lib/supabase/env";
 
-// מסכים שמותר להגיע אליהם בלי משתמש מחובר. כל שאר 40 המסכים חסומים.
-const PUBLIC_PATHS = ["/login", "/register"];
+// מסכי ההתחברות: פתוחים בלי משתמש, ומשתמש מחובר מופנה מהם לדף הבית.
+const AUTH_PATHS = ["/login", "/register"];
+// מסמכים משפטיים: פתוחים לכולם — גם לפני הרשמה וגם למשתמש מחובר.
+const OPEN_PATHS = ["/privacy", "/terms"];
 
+function matchesAny(pathname: string, paths: string[]): boolean {
+  return paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+}
 function isPublicPath(pathname: string): boolean {
-  return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  return matchesAny(pathname, AUTH_PATHS) || matchesAny(pathname, OPEN_PATHS);
+}
+function isAuthPath(pathname: string): boolean {
+  return matchesAny(pathname, AUTH_PATHS);
 }
 
 /**
@@ -72,7 +80,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (user && isPublicPath(pathname)) {
+  if (user && isAuthPath(pathname)) {
     const homeUrl = request.nextUrl.clone();
     homeUrl.pathname = "/";
     homeUrl.search = "";

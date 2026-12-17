@@ -16,6 +16,7 @@ import {
 import { type DemoCurrencyResult } from "../actions";
 import { DonutChart } from "../donut-chart";
 import { useWalletStore } from "../wallet-store";
+import { isPaidByMe, isSharedExpense, myShareOf } from "../split-logic";
 import { TripSwitcherPill } from "../trip-switcher";
 import { useStoredImage } from "../use-stored-image";
 import { FlagIcon } from "../country-currency-data";
@@ -186,11 +187,16 @@ export default function WalletPreviewScreen() {
     store.deleteCard(id);
   }
 
-  const cashExpenseTotal = expenses.filter((e) => e.paymentMethod !== "credit").reduce((s, e) => s + (convert(e.amount, e.currency, baseCurrency) ?? 0), 0);
-  const creditExpenseTotal = expenses.filter((e) => e.paymentMethod === "credit").reduce((s, e) => s + (convert(e.amount, e.currency, baseCurrency) ?? 0), 0);
-  const totalExpenseAll = cashExpenseTotal + creditExpenseTotal;
+  // שתי הגדרות-סכום, בעקביות בכל האפליקציה (ר' split-logic.ts):
+  // "מה ששילמתי בפועל" (מזומן/אשראי/כרטיס) — רק הוצאות שאני שילמתי;
+  // "הוצאתי" (היום/ממוצע/תחזית/פילוח) — החלק שלי (myShareOf), לא משנה מי שילם.
+  const paidByMeExpenses = expenses.filter(isPaidByMe);
+  const cashExpenseTotal = paidByMeExpenses.filter((e) => e.paymentMethod !== "credit").reduce((s, e) => s + (convert(e.amount, e.currency, baseCurrency) ?? 0), 0);
+  const creditExpenseTotal = paidByMeExpenses.filter((e) => e.paymentMethod === "credit").reduce((s, e) => s + (convert(e.amount, e.currency, baseCurrency) ?? 0), 0);
+  const hasSharedExpenses = expenses.some(isSharedExpense);
+  const totalExpenseAll = expenses.reduce((s, e) => s + (convert(myShareOf(e), e.currency, baseCurrency) ?? 0), 0);
 
-  const spentToday = expenses.filter((e) => e.date === today()).reduce((s, e) => s + (convert(e.amount, e.currency, baseCurrency) ?? 0), 0);
+  const spentToday = expenses.filter((e) => e.date === today()).reduce((s, e) => s + (convert(myShareOf(e), e.currency, baseCurrency) ?? 0), 0);
   const DAILY_BUDGET_BASE = 800;
   const remainingToday = Math.max(0, DAILY_BUDGET_BASE - spentToday);
   const tripDaysSoFar = new Set(expenses.map((e) => e.date)).size || 1;
@@ -207,11 +213,11 @@ export default function WalletPreviewScreen() {
   const expenseByCurrency = new Map<string, { total: number; count: number }>();
   for (const e of expenses) {
     const row = expenseByCurrency.get(e.currency) ?? { total: 0, count: 0 };
-    row.total += e.amount;
+    row.total += myShareOf(e);
     row.count += 1;
     expenseByCurrency.set(e.currency, row);
   }
-  const totalExpensesILS = expenses.reduce((sum, e) => sum + (convert(e.amount, e.currency, "ILS") ?? 0), 0);
+  const totalExpensesILS = expenses.reduce((sum, e) => sum + (convert(myShareOf(e), e.currency, "ILS") ?? 0), 0);
   const currencyRows = Array.from(expenseByCurrency.entries())
     .map(([code, row], i) => ({
       code,
@@ -254,7 +260,7 @@ export default function WalletPreviewScreen() {
 
   function cardTotalLabel(cardId: string): string {
     const totals = new Map<string, number>();
-    for (const e of expenses) if (e.cardId === cardId) totals.set(e.currency, (totals.get(e.currency) ?? 0) + e.amount);
+    for (const e of paidByMeExpenses) if (e.cardId === cardId) totals.set(e.currency, (totals.get(e.currency) ?? 0) + e.amount);
     for (const d of deposits) if (d.paymentMethod === "credit" && d.cardId === cardId && d.status === "pending") totals.set(d.currency, (totals.get(d.currency) ?? 0) + d.amount);
     return Array.from(totals.entries())
       .map(([code, sum]) => formatMoney(sum, code))
@@ -473,6 +479,11 @@ export default function WalletPreviewScreen() {
                 <div style={{ background: "rgba(138,90,223,0.12)", border: `1px solid ${COLOR.purple}40`, borderRadius: "10px", padding: "8px", fontSize: "11.5px", color: "#c9b3ff", marginBottom: "8px" }}>
                   תחזית לסוף הטיול (48 ימים): <strong>{formatMoney(forecastTotal, baseCurrency)}</strong>
                 </div>
+                {hasSharedExpenses ? (
+                  <div style={{ fontSize: "10.5px", color: COLOR.textMuted, marginBottom: "6px" }}>
+                    הוצא היום, ממוצע, תחזית ופילוח — כוללים רק את החלק שלי בהוצאות משותפות. מזומן/אשראי — מה ששילמתי בפועל.
+                  </div>
+                ) : null}
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11.5px", color: COLOR.textSecondary, marginBottom: "10px" }}>
                   <span>
                     מזומן/חיוב: <strong style={{ color: "#fff" }}>{formatMoney(cashExpenseTotal, baseCurrency)}</strong>
@@ -516,7 +527,7 @@ export default function WalletPreviewScreen() {
                 ) : null}
 
                 <div style={{ fontSize: "11px", color: COLOR.textMuted }}>סך כל היתרות (כל המטבעות ממוירים ל-{currencyMeta(baseCurrency).name}): {totalConvertedToBase != null ? formatMoney(totalConvertedToBase, baseCurrency) : "טוען שער..."}</div>
-                <div style={{ fontSize: "11px", color: COLOR.textMuted, marginTop: "3px" }}>סך כל ההוצאות בשקלים (לפי שער-חי): {formatMoney(totalExpensesILS, "ILS")}</div>
+                <div style={{ fontSize: "11px", color: COLOR.textMuted, marginTop: "3px" }}>סך כל ההוצאות בשקלים (לפי שער-חי{hasSharedExpenses ? ", החלק שלי בהוצאות משותפות" : ""}): {formatMoney(totalExpensesILS, "ILS")}</div>
                 <button type="button" onClick={() => router.push("/wallet/reports")} style={{ marginTop: "8px", background: "none", border: "none", color: COLOR.purple, fontSize: "11px", fontWeight: 700, cursor: "pointer", padding: 0 }}>
                   לדוח התקציב המלא ←
                 </button>
@@ -795,9 +806,9 @@ function AllHistoryList({ expenses, additions, conversions, deposits }: { expens
     rows.push({
       sortKey: `${e.date}T${e.time ?? "00:00"}`,
       displayDate: e.time ? `${e.date} · ${e.time}` : e.date,
-      label: `הוצאה: ${e.title}`,
-      amountLabel: `-${formatMoney(e.amount, e.currency)}`,
-      color: COLOR.danger,
+      label: isPaidByMe(e) ? `הוצאה: ${e.title}` : `הוצאה: ${e.title} (שולם ע״י שותף)`,
+      amountLabel: isPaidByMe(e) ? `-${formatMoney(e.amount, e.currency)}` : formatMoney(e.amount, e.currency),
+      color: isPaidByMe(e) ? COLOR.danger : COLOR.textSecondary,
       currency: e.currency,
       href: `/wallet/expense/new?edit=${e.id}`,
     });
@@ -1143,7 +1154,7 @@ function HistorySheet({
 }) {
   type Row = { dateTime: string; label: string; amountLabel: string; color: string };
   const rows: Row[] = [];
-  for (const e of expenses.filter((x) => x.currency === currency)) rows.push({ dateTime: e.date, label: `הוצאה: ${e.title}`, amountLabel: `-${formatMoney(e.amount, e.currency)}`, color: COLOR.danger });
+  for (const e of expenses.filter((x) => x.currency === currency && isPaidByMe(x))) rows.push({ dateTime: e.date, label: `הוצאה: ${e.title}`, amountLabel: `-${formatMoney(e.amount, e.currency)}`, color: COLOR.danger });
   for (const a of additions.filter((x) => x.currency === currency)) rows.push({ dateTime: a.date, label: a.amount >= 0 ? `הוספה: ${MONEY_SOURCE_LABEL[a.source]}` : `הפחתה: ${a.note ?? ""}`, amountLabel: `${a.amount >= 0 ? "+" : ""}${formatMoney(a.amount, currency)}`, color: a.amount >= 0 ? COLOR.success : COLOR.danger });
   for (const c of conversions.filter((x) => x.fromCurrency === currency || x.toCurrency === currency)) {
     if (c.fromCurrency === currency) rows.push({ dateTime: c.dateTime, label: `המרה ל-${c.toCurrency}`, amountLabel: `-${formatMoney(c.fromAmount, currency)}`, color: COLOR.warning });

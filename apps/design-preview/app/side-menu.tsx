@@ -7,6 +7,7 @@ const LINKS = [
   { label: "דף הבית", href: "/", icon: HomeIcon },
   { label: "הטיולים שלי", href: "/trips", icon: SuitcaseIcon },
   { label: "הארנק שלי", href: "/wallet", icon: SuitcaseIcon },
+  { label: "סטטיסטיקות", href: "/stats", icon: SuitcaseIcon },
   { label: "מסמכים וביטוח", href: "/documents", icon: DocumentIcon },
   { label: "חיפוש", href: "/search", icon: SearchIcon },
   { label: "פרופיל והגדרות", href: "/profile", icon: ProfileIcon },

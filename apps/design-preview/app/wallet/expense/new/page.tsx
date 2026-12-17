@@ -8,6 +8,8 @@ import { runDemoReceiptOcrAction } from "../../../actions";
 import { compressImageFile, today, nowTime, defaultCurrencyPriority, allCategories, addCustomCategory, categoryColor, CATEGORY_GROUPS, BUILTIN_CATEGORIES, type Category, type PaymentMethod, type Expense } from "../../../wallet-data";
 import { useWalletStore } from "../../../wallet-store";
 import { getImage } from "../../../image-store";
+import { SplitFields, emptySplitState, splitFieldsForSave, type SplitFormState } from "../split-fields";
+import { ME_ID } from "../../../split-logic";
 
 const CATEGORY_COLOR: Record<string, string> = { מלון: COLOR.primary, מסעדות: COLOR.warning, תחבורה: "#4f8fe0", פעילויות: COLOR.success, קניות: "#e0699a", אחר: COLOR.textSecondary };
 const METHOD_TABS: { key: PaymentMethod; label: string }[] = [
@@ -77,6 +79,9 @@ function AddExpenseForm() {
   const [ocrState, setOcrState] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [autoFilled, setAutoFilled] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // ?shared=1 (מגיע ממסך השותפים) פותח את הטופס ישר במצב "הוצאה משותפת".
+  const [split, setSplit] = useState<SplitFormState>(() => ({ ...emptySplitState(), shared: searchParams.get("shared") === "1" }));
+  const splitDefaulted = useRef(false);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const prefilled = useRef(false);
@@ -127,6 +132,16 @@ function AddExpenseForm() {
       setMethod(editing.paymentMethod === "credit" ? "credit" : "cash");
       setCardId(editing.cardId);
       setNotes(editing.notes ?? "");
+      if (editing.splitWith && editing.splitWith.length > 0) {
+        splitDefaulted.current = true;
+        setSplit({
+          shared: true,
+          paidBy: editing.paidBy || ME_ID,
+          splitWith: editing.splitWith,
+          splitMode: editing.splitMode === "custom" ? "custom" : "equal",
+          customAmounts: Object.fromEntries(Object.entries(editing.splitAmounts ?? {}).map(([id, v]) => [id, String(v)])),
+        });
+      }
       if (editing.receiptId) {
         const receiptId = editing.receiptId;
         getImage(receiptId).then((url) => { if (url) setReceiptDataUrl(url); });
@@ -134,6 +149,14 @@ function AddExpenseForm() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
+
+  // הגעה עם ?shared=1: משתתפי-ברירת-המחדל = אני + כל השותפים (אחרי שנטענו).
+  useEffect(() => {
+    if (!store.hydrated || splitDefaulted.current || isEditMode) return;
+    splitDefaulted.current = true;
+    setSplit((prev) => (prev.shared && prev.splitWith.length === 0 ? { ...prev, splitWith: [ME_ID, ...store.companions.map((c) => c.id)] } : prev));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.hydrated]);
 
   // ברירת-מחדל לכרטיס: הכרטיס הראשי (אם קיים) כשעוברים לתשלום באשראי
   useEffect(() => {
@@ -201,10 +224,17 @@ function AddExpenseForm() {
   if (!store.hydrated) return null;
   if (isEditMode && !editing) return null;
 
+  // שותף שילם → זה לא אמצעי-התשלום/הכרטיס שלי: מסתירים את הבחירה ולא
+  // שומרים cardId, כדי שההוצאה לא "תנחת" על הכרטיס הראשי שלי.
+  const companionPaid = split.shared && split.paidBy !== ME_ID;
+
   function handleSave() {
     if (!title.trim()) return setError("יש להזין שם הוצאה");
     if (!(Number(amount) > 0)) return setError("יש להזין סכום גדול מ-0");
     if (tipMode === "included" && tip && Number(tip) > Number(amount)) return setError("הטיפ לא יכול להיות גדול מהסכום הכולל");
+    const tipForSplit = tip && Number(tip) > 0 ? Number(tip) : 0;
+    const splitResult = splitFieldsForSave(split, tipMode === "separate" ? Number(amount) + tipForSplit : Number(amount));
+    if (!splitResult.ok) return setError(splitResult.error);
     setError(null);
     // הטיפ נשמר תמיד כתת-סכום של amount (עקבי, לא משנה איך המשתמש הזין
     // אותו): במצב "בנפרד" מנרמלים על-ידי הוספת הטיפ ל-amount בזמן השמירה,
@@ -212,7 +242,7 @@ function AddExpenseForm() {
     const tipValue = tip && Number(tip) > 0 ? Number(tip) : 0;
     const finalAmount = tipMode === "separate" ? Number(amount) + tipValue : Number(amount);
     store.saveExpense(
-      { title: title.trim(), merchant: merchant || undefined, category, currency, amount: finalAmount, tipAmount: tipValue > 0 ? tipValue : undefined, date, time, paymentMethod: method, cardId, notes: notes || undefined },
+      { title: title.trim(), merchant: merchant || undefined, category, currency, amount: finalAmount, tipAmount: tipValue > 0 ? tipValue : undefined, date, time, paymentMethod: companionPaid ? "other" : method, cardId: companionPaid ? undefined : cardId, notes: notes || undefined, ...splitResult.fields },
       receiptDataUrl,
       editId ?? undefined
     );
@@ -259,7 +289,7 @@ function AddExpenseForm() {
         </div>
       ) : null}
 
-      <PillTabs options={METHOD_TABS} value={method} onChange={setMethod} />
+      {companionPaid ? null : <PillTabs options={METHOD_TABS} value={method} onChange={setMethod} />}
 
       <div style={{ display: "flex", alignItems: "center", gap: SPACE.sm }}>
         <div style={{ width: "140px", flexShrink: 0 }}>
@@ -302,7 +332,7 @@ function AddExpenseForm() {
         </div>
       </Field>
 
-      {method === "credit" ? (
+      {method === "credit" && !companionPaid ? (
         <div>
           <div style={{ fontSize: "12.5px", fontWeight: 600, color: COLOR.textSecondary, marginBottom: SPACE.sm }}>כרטיס אשראי</div>
           {store.cards.length === 0 ? (
@@ -392,6 +422,15 @@ function AddExpenseForm() {
           </div>
         ) : null}
       </div>
+
+      <SplitFields
+        state={split}
+        onChange={setSplit}
+        companions={store.companions}
+        amount={tipMode === "separate" ? (Number(amount) || 0) + (Number(tip) || 0) : Number(amount) || 0}
+        currency={currency}
+        tripId={store.tripId}
+      />
 
       <Field label="שם ההוצאה">
         <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="לדוגמה: מסעדת רעמן" style={inputStyle} />

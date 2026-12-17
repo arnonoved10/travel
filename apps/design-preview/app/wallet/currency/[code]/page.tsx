@@ -5,6 +5,7 @@ import { ScreenShell, ScreenHeader, Card, IconPill, PrimaryButton, Money, PlusIc
 import { FlagIcon } from "../../../country-currency-data";
 import { primaryCountryForCurrency, formatMoney, currencyMeta } from "../../../wallet-data";
 import { useWalletStore } from "../../../wallet-store";
+import { isPaidByMe } from "../../../split-logic";
 import { ToastBar } from "../../../toast-bar";
 
 export default function CurrencyDetailsScreen() {
@@ -18,7 +19,7 @@ export default function CurrencyDetailsScreen() {
   const country = primaryCountryForCurrency(code);
   const recent = [
     ...store.additions.filter((a) => a.currency === code).map((a) => ({ id: a.id, label: currencyMeta(a.currency).name, amount: a.amount, date: a.date, kind: "addition" as const })),
-    ...store.expenses.filter((e) => e.currency === code).map((e) => ({ id: e.id, label: e.title, amount: -e.amount, date: e.date, kind: "expense" as const })),
+    ...store.expenses.filter((e) => e.currency === code && isPaidByMe(e)).map((e) => ({ id: e.id, label: e.title, amount: -e.amount, date: e.date, kind: "expense" as const })),
     ...store.deposits.filter((d) => d.currency === code).map((d) => ({ id: `${d.id}-given`, label: `פיקדון: ${d.title}`, amount: -d.amount, date: d.dateGiven, kind: "deposit" as const })),
     ...store.deposits
       .filter((d) => d.currency === code && d.status === "returned")

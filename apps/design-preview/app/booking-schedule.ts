@@ -1,4 +1,5 @@
 import { COLOR } from "./design-system";
+import { hebrewDays, hebrewHours, hebrewMinutes } from "./map/geo-utils";
 import type { Booking, VehicleType } from "./bookings-data";
 
 /**
@@ -24,16 +25,16 @@ export function combineDateTime(dateStr: string, time?: string): string | null {
 
 export function dayCountdownLabel(dateStr: string, todayStr: string): string {
   const daysUntil = Math.round((new Date(dateStr).getTime() - new Date(todayStr).getTime()) / 86400000);
-  return daysUntil <= 0 ? "היום" : daysUntil === 1 ? "מחר" : `בעוד ${daysUntil} ימים`;
+  return daysUntil <= 0 ? "היום" : daysUntil === 1 ? "מחר" : `בעוד ${hebrewDays(daysUntil)}`;
 }
 
 function formatMinutesLabel(m: number) {
   const v = Math.max(0, Math.round(m));
-  if (v < 60) return `${v} דקות`;
+  if (v < 60) return hebrewMinutes(v);
   const h = Math.floor(v / 60);
   const mm = v % 60;
-  if (h >= 48) return `${Math.floor(h / 24)} ימים`;
-  return mm > 0 ? `${h} שעות ו-${mm} דקות` : `${h} שעות`;
+  if (h >= 48) return hebrewDays(Math.floor(h / 24));
+  return mm > 0 ? `${hebrewHours(h)} ו-${hebrewMinutes(mm)}` : hebrewHours(h);
 }
 
 /** ספירה-לאחור אמיתית: מונה דקות/שעות כשיש שעה, ספירה ברמת-יום כשאין. */

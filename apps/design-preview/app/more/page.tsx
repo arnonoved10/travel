@@ -283,7 +283,7 @@ export function BackupSection({ onBack, showToast, tripId }: { onBack: () => voi
   }
   async function handleReport() {
     const state = await readWalletStateFromStorage(tripId);
-    const csv = buildExpenseReportCSV(state.expenses, state.cards);
+    const csv = buildExpenseReportCSV(state.expenses, state.cards, state.companions ?? []);
     downloadBlob(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }), `expense-report-${today()}.csv`);
     showToast("דוח ההוצאות יוצא בהצלחה");
   }
