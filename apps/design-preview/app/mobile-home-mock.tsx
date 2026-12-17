@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signOutCurrentUser, useCurrentUser } from "./auth-session";
-import { getDemoCurrencyRatesAction, type DemoWeatherResult, type DemoCurrencyResult } from "./actions";
+import { getDemoCurrencyRatesAction, geocodeQueryAction, type DemoWeatherResult, type DemoCurrencyResult } from "./actions";
 import { fetchWeather } from "./weather-client";
 import { useWalletStore } from "./wallet-store";
 import { formatMoney, today, loadJSON, saveJSON, SK, primaryCountryForCurrency, allCategories, addCustomCategory, categoryColor, LOCAL_DATA_CHANGED_EVENT, type DocumentEntry } from "./wallet-data";
@@ -12,7 +12,11 @@ import { CurrencyPickerButton } from "./pickers";
 import { activeTrip, tripProgress as computeTripProgressFor, type DemoTrip } from "./trips-data";
 import { loadStops, countDatesWithoutActivity, firstDateWithoutActivity, cityForDate, activitiesForDate, type TripActivity } from "./trip-content";
 import { loadBookings, updateBooking, FLIGHT_STATUS_LABEL, type VehicleType, type FlightStatus } from "./bookings-data";
-import { FlagIcon } from "./country-currency-data";
+import { FlagIcon, COUNTRY_BY_CODE } from "./country-currency-data";
+import { resolveTripTimeZone } from "./country-timezones";
+import { tripPlaceFor, type TripPlace } from "./trip-place";
+import { buildReminders, loadDismissedReminders, saveDismissedReminders, type Reminder } from "./reminders";
+import { hebrewDays, hebrewHours, hebrewMinutes } from "./map/geo-utils";
 import { DonutChart } from "./donut-chart";
 import { TripSwitcherPill } from "./trip-switcher";
 import { addDaysISO } from "./trip-stats";
@@ -103,16 +107,6 @@ const COLOR = {
 // דגלים אמיתיים כ-SVG וקטורי (לא אמוג'י) — בכוונה: אמוג'י-דגלים לא מרונדרים
 // כדגל בכל דפדפן/גופן (בעיה ידועה בחלק ממערכות Windows, ר' משוב-משתמש "דגל
 // תאילנד ודגל ישראל במקום האותיות בלבד") — SVG מוצג זהה בכל מקום.
-function ThailandFlag() {
-  return (
-    <svg width="26" height="18" viewBox="0 0 26 18" style={{ borderRadius: "3px", flexShrink: 0, display: "block" }}>
-      <rect width="26" height="18" fill="#A51931" />
-      <rect y="3" width="26" height="12" fill="#F4F5F8" />
-      <rect y="6" width="26" height="6" fill="#2D2A4A" />
-    </svg>
-  );
-}
-
 function IsraelFlag() {
   return (
     <svg width="26" height="18" viewBox="0 0 26 18" style={{ borderRadius: "3px", flexShrink: 0, display: "block" }}>
@@ -356,30 +350,6 @@ function LogoMark() {
   );
 }
 
-// אייקוני שורת-המצב (רשת/wifi/סוללה) — SVG פשוט, לא אמוג'י (🔋/📡 מרונדרים
-// צבעוניים/שגויים בפועל, ר' אותה בעיה שכבר תוקנה בדגלים).
-function StatusBarIcons({ color }: { color: string }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
-      <svg width="16" height="11" viewBox="0 0 16 11" fill={color} aria-hidden>
-        <rect x="0" y="7" width="3" height="4" rx="0.5" />
-        <rect x="4.5" y="5" width="3" height="6" rx="0.5" />
-        <rect x="9" y="3" width="3" height="8" rx="0.5" />
-        <rect x="13" y="0" width="3" height="11" rx="0.5" />
-      </svg>
-      <svg width="14" height="11" viewBox="0 0 14 11" fill="none" stroke={color} strokeWidth={1.3} strokeLinecap="round" aria-hidden>
-        <path d="M1 4.2a9 9 0 0 1 12 0" />
-        <path d="M3.3 6.8a5.6 5.6 0 0 1 7.4 0" />
-        <path d="M5.6 9.2a2.2 2.2 0 0 1 2.8 0" />
-      </svg>
-      <svg width="22" height="11" viewBox="0 0 22 11" fill="none" aria-hidden>
-        <rect x="0.75" y="0.75" width="18.5" height="9.5" rx="2.25" stroke={color} strokeWidth={1.1} />
-        <rect x="2.25" y="2.25" width="15.5" height="6.5" rx="1.1" fill={color} />
-        <rect x="20" y="3.3" width="1.6" height="4.4" rx="0.8" fill={color} />
-      </svg>
-    </div>
-  );
-}
 
 // ============================================================================
 // ממתין לקובצי-אייקון אמיתיים מ-3dicons.co (בקשת משתמש מפורשת: "אל תנסה
@@ -702,8 +672,10 @@ const RATE_FLAG_COUNTRY: Record<"usd" | "eur" | "ils" | "gbp", string> = { usd: 
 // חדשה (v2) כי הצורה השתנתה לגמרי (מזוגות-של-2 למערך שטוח).
 const SK_HOME_RATE_CURRENCIES = "design-preview-home-rate-currencies-v2";
 const DEFAULT_RATE_CURRENCIES: string[] = ["USD", "EUR", "GBP", "ILS"];
-// מטבע-ההשוואה בריבוע-השערים (היה THB קבוע בקוד) — עכשיו ניתן-לעריכה.
-const SK_HOME_RATE_BASE_CURRENCY = "design-preview-home-rate-base-currency-v1";
+// מטבע-ההשוואה בריבוע-השערים — נשמר רק כשהמשתמש בחר במפורש; אחרת מטבע
+// היעד של הטיול הפעיל. v2: ב-v1 נשמרה גם ברירת-המחדל הישנה (THB קבוע),
+// כך שאי-אפשר היה להבחין בינה לבין בחירה אמיתית.
+const SK_HOME_RATE_BASE_CURRENCY = "design-preview-home-rate-base-currency-v2";
 // צבעי-רצועת-הימים בכרטיס "מלונות" (מלון/טיסה/הסעה/כלום) — ניתנים-לעריכה.
 const SK_HOME_NIGHT_COLORS = "design-preview-home-night-colors-v1";
 
@@ -726,19 +698,6 @@ const VEHICLE_LABEL: Record<VehicleType, string> = { taxi: "מונית", van: "�
 const DEFAULT_VEHICLE: VehicleType = "suv";
 // שערי-דמו גסים מול דולר (בסיס משותף לחישוב חופשי בין כל זוג) — לא מקור אמיתי.
 const CURRENCY_TO_USD: Record<CurrencyCode, number> = { usd: 1, eur: 1.08, ils: 0.27, thb: 0.0276, gbp: 1.26 };
-
-interface Notification {
-  id: string;
-  title: string;
-  body: string;
-  time: string;
-  read: boolean;
-}
-const INITIAL_NOTIFICATIONS: Notification[] = [
-  { id: "n1", title: "אישור הזמנת מלון", body: "המלון בבנגקוק אישר את ההזמנה שלך", time: "לפני שעה", read: false },
-  { id: "n2", title: "תזכורת הסעה", body: "ההסעה לשדה התעופה תגיע מחר ב-09:00", time: "לפני 3 שעות", read: false },
-  { id: "n3", title: "עדכון מזג אוויר", body: "צפוי גשם קל בבנגקוק ביום חמישי", time: "אתמול", read: true },
-];
 
 type TimerKind = "pickup" | "hotel_leave" | "boarding" | "ferry";
 interface FlightDetails {
@@ -789,12 +748,15 @@ interface HomeTimerEvent {
 // נעלם, ולא ממציא תוכן.
 const HOME_TIMER_EVENTS: HomeTimerEvent[] = [];
 
+// אותו כלל כמו formatMinutesLabel ב-booking-schedule.ts: מ-48 שעות ומעלה
+// מציגים ימים ("בעוד 9 ימים"), לא "230 שעות ו-50 דקות".
 function formatMinutesLabel(m: number) {
   const v = Math.max(0, Math.round(m));
-  if (v < 60) return `${v} דקות`;
+  if (v < 60) return hebrewMinutes(v);
   const h = Math.floor(v / 60);
   const mm = v % 60;
-  return mm > 0 ? `${h} שעות ו-${mm} דקות` : `${h} שעות`;
+  if (h >= 48) return hebrewDays(Math.floor(h / 24));
+  return mm > 0 ? `${hebrewHours(h)} ו-${hebrewMinutes(mm)}` : hebrewHours(h);
 }
 function timerTone(minutesLeft: number): { bg: string; fg: string; label: string } {
   if (minutesLeft <= 0) return { bg: "rgba(255,255,255,0.06)", fg: COLOR.textSecondary, label: "הסתיים" };
@@ -1192,6 +1154,53 @@ export function MobileHomeMock() {
     window.addEventListener(LOCAL_DATA_CHANGED_EVENT, refreshActiveTripInfo);
     return () => window.removeEventListener(LOCAL_DATA_CHANGED_EVENT, refreshActiveTripInfo);
   }, []);
+
+  // המקום הנוכחי של הטיול הפעיל (תחנה של היום / הבאה / מדינת-הטיול) —
+  // מקור יחיד למזג-האוויר, לשעון-העולם ולדגל. null = אין טיול פעיל.
+  const [tripPlace, setTripPlace] = useState<TripPlace | null>(null);
+  // מזג-אוויר אמיתי (Open-Meteo דרך /api/weather) למקום הזה. "none" = אין טיול פעיל.
+  const [weather, setWeather] = useState<{ status: "loading" | "success" | "error" | "none"; data: DemoWeatherResult | null }>({ status: "loading", data: null });
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage (trip stops) after mount to avoid an SSR hydration mismatch
+    setTripPlace(activeTripInfo ? tripPlaceFor(activeTripInfo, loadStops(activeTripInfo.id), today()) : null);
+  }, [activeTripInfo]);
+  const tripPlaceKey = tripPlace ? `${tripPlace.countryCode}|${tripPlace.city ?? ""}|${tripPlace.lat ?? ""}|${tripPlace.lon ?? ""}` : "";
+  useEffect(() => {
+    if (!tripChecked) return;
+    if (!tripPlace) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- no active trip: neutral state, nothing to fetch
+      setWeather({ status: "none", data: null });
+      return;
+    }
+    let cancelled = false;
+    setWeather({ status: "loading", data: null });
+    const place = tripPlace;
+    (async () => {
+      // קואורדינטות התחנה כשקיימות; אחרת גיאוקודינג של העיר (או המדינה).
+      let coords = place.lat != null && place.lon != null ? { lat: place.lat, lng: place.lon } : null;
+      if (!coords) {
+        const query = place.city ?? COUNTRY_BY_CODE[place.countryCode]?.nameEn ?? place.countryCode;
+        const hit = await geocodeQueryAction(query, place.countryCode).catch(() => null);
+        if (hit) coords = { lat: hit.lat, lng: hit.lon };
+      }
+      if (!coords) {
+        if (!cancelled) setWeather({ status: "error", data: null });
+        return;
+      }
+      const target = coords;
+      const res = await fetchWithRetries(() => fetchWeather(target));
+      if (!cancelled) setWeather({ status: res ? "success" : "error", data: res });
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // tripPlaceKey מייצג את tripPlace לפי ערך (האובייקט נבנה מחדש בכל רענון).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tripPlaceKey, tripChecked]);
+  const placeCountryName = tripPlace ? COUNTRY_BY_CODE[tripPlace.countryCode]?.nameHe ?? tripPlace.countryCode : null;
+  const placeLabel = tripPlace ? tripPlace.city ?? placeCountryName : null;
+  // אזור-הזמן מ-Open-Meteo לנקודת-התחנה עצמה (מדויק); הטבלה לפי מדינה רק כגיבוי.
+  const tripTimeZone = tripPlace ? resolveTripTimeZone(weather.status === "success" ? weather.data?.timezone : null, tripPlace.countryCode, tripPlace.lon) : null;
 
   // "כמעט מוכנים לטיול" — לפני התיקון הזה כל הכרטיס היה מזויף לגמרי (מספרים
   // קבועים בקוד, לא מחוברים לשום נתון אמיתי, ושני מתוך ארבעת האריחים לא
@@ -1662,22 +1671,35 @@ export function MobileHomeMock() {
   // תמיד שונה בין השניים (זמן-רשת). מתעדכן לזמן-אמת מיד ב-useEffect למטה
   // (client-only, אחרי hydration) — הבזק קצר של 01/01/1970 עד אז, לא שגיאה.
   const [now, setNow] = useState(() => new Date(0));
-  // אותה בעיה בדיוק עבור אזור-הזמן של "שורת-המצב" המדומה: השרת (Vercel
-  // Lambda) ולקוח-האמת (טלפון) פותרים Intl.DateTimeFormat().resolvedOptions()
-  // .timeZone לאזורי-זמן שונים — קריאה ישירה בתוך ה-JSX גרמה ל-hydration
-  // mismatch נוסף ונפרד מ-now. פותר באותו דפוס: ערך-זרע קבוע, מוחלף מיד
-  // ב-useEffect (client-only).
-  const [deviceTimeZone, setDeviceTimeZone] = useState("UTC");
 
   const [sideMenuOpen, setSideMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [notifications, setNotifications] = useState<Notification[]>(INITIAL_NOTIFICATIONS);
+  // תזכורות אמיתיות (אותה לוגיקה כמו מסך "מרכז ההתראות", app/reminders.ts) —
+  // לא התראות-דמו. "סמן כנקרא" = הסתרה, משותפת עם מסך ההתראות.
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [dismissedReminders, setDismissedReminders] = useState<string[]>([]);
+  useEffect(() => {
+    function refreshReminders() {
+      const list = buildReminders();
+      setReminders(list);
+      setDismissedReminders(loadDismissedReminders());
+    }
+    refreshReminders();
+    window.addEventListener(LOCAL_DATA_CHANGED_EVENT, refreshReminders);
+    return () => window.removeEventListener(LOCAL_DATA_CHANGED_EVENT, refreshReminders);
+  }, []);
+  const visibleReminders = reminders.filter((r) => !dismissedReminders.includes(r.id));
+  function dismissReminder(id: string) {
+    const next = [...dismissedReminders, id];
+    setDismissedReminders(next);
+    saveDismissedReminders(next);
+  }
   const [weatherDetailOpen, setWeatherDetailOpen] = useState(false);
   const [timerDetailOpen, setTimerDetailOpen] = useState(false);
   const [demoClock, setDemoClock] = useState(0);
 
   const [customFrom, setCustomFrom] = useState<CurrencyCode>("usd");
-  const [customTo, setCustomTo] = useState<CurrencyCode>("thb");
+  const [customTo, setCustomTo] = useState<CurrencyCode>("ils");
   const [customAmount, setCustomAmount] = useState("100");
 
   // כל 4 המטבעות במלבן-שערים אחד (לפי בקשה מפורשת), ניתנים לבחירה/עריכה
@@ -1686,27 +1708,25 @@ export function MobileHomeMock() {
   const [rateCurrencies, setRateCurrencies] = useState<string[]>(DEFAULT_RATE_CURRENCIES);
   const [rateCurrenciesLoaded, setRateCurrenciesLoaded] = useState(false);
   const [editingRates, setEditingRates] = useState(false);
-  // מטבע-ההשוואה של ריבוע-השערים (עד כה היה THB קבוע בקוד) — ניתן-לעריכה
-  // לפי העיקרון המפורש "תמיד עריכה, לא משהו קבוע". ברירת-המחדל נשארת THB
-  // בדיוק כמו ההתנהגות הקודמת; נשמר כהעדפת-תצוגה כמו rateCurrencies.
-  const [rateBaseCurrency, setRateBaseCurrency] = useState("THB");
-  const [rateBaseLoaded, setRateBaseLoaded] = useState(false);
+  // מטבע-ההשוואה של ריבוע-השערים — ניתן-לעריכה ("תמיד עריכה, לא משהו
+  // קבוע"). בלי בחירה שמורה: המטבע המקומי של יעד הטיול הפעיל (לא THB קבוע).
+  const [storedRateBase, setStoredRateBase] = useState<string | null>(null);
+  const rateBaseCurrency = storedRateBase ?? walletStore.localCurrency.currencyCode;
+  function setRateBaseCurrency(code: string) {
+    setStoredRateBase(code);
+    saveJSON(SK_HOME_RATE_BASE_CURRENCY, code);
+  }
   const [editingRateBase, setEditingRateBase] = useState(false);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setRateCurrencies(loadJSON(SK_HOME_RATE_CURRENCIES, DEFAULT_RATE_CURRENCIES));
     setRateCurrenciesLoaded(true);
-    setRateBaseCurrency(loadJSON(SK_HOME_RATE_BASE_CURRENCY, "THB"));
-    setRateBaseLoaded(true);
+    setStoredRateBase(loadJSON<string | null>(SK_HOME_RATE_BASE_CURRENCY, null));
   }, []);
   useEffect(() => {
     if (!rateCurrenciesLoaded) return;
     saveJSON(SK_HOME_RATE_CURRENCIES, rateCurrencies);
   }, [rateCurrencies, rateCurrenciesLoaded]);
-  useEffect(() => {
-    if (!rateBaseLoaded) return;
-    saveJSON(SK_HOME_RATE_BASE_CURRENCY, rateBaseCurrency);
-  }, [rateBaseCurrency, rateBaseLoaded]);
   function setRateCurrencyAt(index: number, code: string) {
     setRateCurrencies((prev) => {
       const next = [...prev];
@@ -1723,12 +1743,11 @@ export function MobileHomeMock() {
     toastTimer.current = setTimeout(() => setToast(null), 3200);
   }
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
+  const unreadCount = visibleReminders.length;
 
   // חיבור-קריאה-בלבד לשירותים אמיתיים שכבר קיימים (Open-Meteo / בנק-ישראל
   // +Frankfurter — ר' actions.ts). "loading" אמיתי (לא מדומה) עד שהקריאה
   // חוזרת; "error" אמיתי אם הספק נכשל/אין אינטרנט — לא מומצא ערך.
-  const [weather, setWeather] = useState<{ status: "loading" | "success" | "error"; data: DemoWeatherResult | null }>({ status: "loading", data: null });
   const [currency, setCurrency] = useState<{ status: "loading" | "success" | "error"; data: DemoCurrencyResult | null }>({ status: "loading", data: null });
   const [isOnline, setIsOnline] = useState(true);
 
@@ -1756,9 +1775,6 @@ export function MobileHomeMock() {
     // start בצד Vercel), אך תמיד מצליח ברגע שהפונקציה כבר "חמה" — כמה שניות
     // מספיקות. בלי זה המסך היה מציג "אין חיבור" לצמיתות על סמך כישלון חד-
     // פעמי וחולף, במקום לתת לו הזדמנות שנייה אמיתית.
-    fetchWithRetries(() => fetchWeather()).then((res) => {
-      if (!cancelled) setWeather({ status: res ? "success" : "error", data: res });
-    });
     fetchWithRetries(getDemoCurrencyRatesAction).then((res) => {
       if (!cancelled) setCurrency({ status: res ? "success" : "error", data: res });
     });
@@ -1770,7 +1786,6 @@ export function MobileHomeMock() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- current time must be read on the client after mount (SSR-safe)
     setNow(new Date());
-    setDeviceTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
     const id = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(id);
   }, []);
@@ -1810,12 +1825,16 @@ export function MobileHomeMock() {
     const offset = (zone: string) => {
       const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "shortOffset" }).formatToParts(now);
       const tzName = parts.find((p) => p.type === "timeZoneName")?.value ?? "GMT+0";
-      const match = tzName.match(/GMT([+-]\d+)/);
-      return match ? parseInt(match[1]!, 10) : 0;
+      const match = tzName.match(/GMT([+-])(\d+)(?::(\d+))?/);
+      if (!match) return 0;
+      const minutes = parseInt(match[2]!, 10) * 60 + (match[3] ? parseInt(match[3], 10) : 0);
+      return match[1] === "-" ? -minutes : minutes;
     };
-    const diff = offset(zoneB) - offset(zoneA);
-    if (diff === 0) return "אין הפרש שעות";
-    return `הפרש שעות: ${diff > 0 ? "+" : ""}${diff} שעות`;
+    const diffMin = offset(zoneB) - offset(zoneA);
+    if (diffMin === 0) return "אין הפרש שעות";
+    const abs = Math.abs(diffMin);
+    const text = abs % 60 === 0 ? `${abs / 60}` : `${Math.floor(abs / 60)}:${String(abs % 60).padStart(2, "0")}`;
+    return `הפרש שעות: ${diffMin > 0 ? "+" : "-"}${text} שעות`;
   }
 
   function convert(amount: number, from: CurrencyCode, to: CurrencyCode) {
@@ -1881,14 +1900,6 @@ export function MobileHomeMock() {
             אין חיבור לאינטרנט — חלק מהנתונים עשויים להיות לא מעודכנים
           </div>
         ) : null}
-
-        {/* 1. שורת-מצב עליונה — דימוי חזותי בלבד (שעה + סמלי רשת/wifi/סוללה),
-            בדיוק כמו בתמונת הייחוס. direction:ltr כי מספרי-שעה וסמלי-מכשיר
-            הם תמיד LTR גם במסך RTL. */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", direction: "ltr", fontSize: "13px", fontWeight: 700 }}>
-          <span>{formatClockTime(now, deviceTimeZone)}</span>
-          <StatusBarIcons color={COLOR.textPrimary} />
-        </div>
 
         {/* 2. לוגו+כותרת — כיוון-RTL תקין לעברית: המבורגר+לוגו בצד ימין,
             פעמון+פרופיל בצד שמאל (תוקן לפי משוב מפורש — לא עוד "מראה-המוקאפ
@@ -2066,10 +2077,12 @@ export function MobileHomeMock() {
             <IconPlaceholder size={18} />
             {weather.status === "loading" ? (
               <span style={{ fontSize: "11px", color: COLOR.textSecondary }}>טוען...</span>
+            ) : weather.status === "none" ? (
+              <span style={{ fontSize: "10.5px", color: COLOR.textSecondary, whiteSpace: "nowrap" }}>אין טיול פעיל</span>
             ) : weather.status === "success" && weather.data ? (
               <>
                 <span style={{ fontSize: "13px", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{Math.round(weather.data.temperatureC ?? 0)}°</span>
-                <span style={{ fontSize: "10.5px", color: COLOR.textSecondary, whiteSpace: "nowrap" }}>בנגקוק · {weather.data.condition}</span>
+                <span style={{ fontSize: "10.5px", color: COLOR.textSecondary, whiteSpace: "nowrap" }}>{placeLabel} · {weather.data.condition}</span>
               </>
             ) : (
               <span style={{ fontSize: "10.5px", color: COLOR.warning, whiteSpace: "nowrap" }}>אין חיבור למזג אוויר</span>
@@ -2093,16 +2106,22 @@ export function MobileHomeMock() {
               </div>
               <div style={{ width: "1px", alignSelf: "stretch", background: COLOR.cardBorder }} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "6px" }}>
-                  <ThailandFlag />
-                  <span style={{ fontSize: "10px", color: COLOR.textSecondary }}>תאילנד</span>
-                </div>
-                <div style={{ fontSize: "17px", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{formatClockTime(now, "Asia/Bangkok")}</div>
-                <div style={{ fontSize: "9px", color: COLOR.textMuted, marginTop: "1px" }}>{formatClockDate(now, "Asia/Bangkok")}</div>
+                {tripPlace && tripTimeZone ? (
+                  <>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "6px" }}>
+                      <FlagIcon countryCode={tripPlace.countryCode} size={18} />
+                      <span style={{ fontSize: "10px", color: COLOR.textSecondary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{placeLabel}</span>
+                    </div>
+                    <div style={{ fontSize: "17px", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{formatClockTime(now, tripTimeZone)}</div>
+                    <div style={{ fontSize: "9px", color: COLOR.textMuted, marginTop: "1px" }}>{formatClockDate(now, tripTimeZone)}</div>
+                  </>
+                ) : (
+                  <div style={{ fontSize: "10.5px", color: COLOR.textSecondary, lineHeight: 1.5 }}>{tripPlace ? `אזור הזמן של ${placeCountryName} עדיין לא נתמך` : "אין טיול פעיל — שעון היעד יופיע כאן"}</div>
+                )}
               </div>
             </div>
             <div style={{ textAlign: "center", fontSize: "10px", color: COLOR.textSecondary, marginTop: "8px" }}>
-              {timeDiffLabel("Asia/Jerusalem", "Asia/Bangkok")}
+              {tripTimeZone ? timeDiffLabel("Asia/Jerusalem", tripTimeZone) : "\u00a0"}
             </div>
           </Card>
           <Card style={{ padding: "11px", border: `1px dashed ${COLOR.cardBorder}`, background: "transparent", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
@@ -2201,7 +2220,7 @@ export function MobileHomeMock() {
                     <button
                       type="button"
                       onClick={() => setEditingVehicleFor(editingVehicleFor === currentRide.id ? null : currentRide.id)}
-                      style={{ background: "none", border: "none", color: COLOR.purple, fontSize: "8px", fontWeight: 700, cursor: "pointer", padding: "3px 0 0" }}
+                      style={{ background: "none", border: "none", color: COLOR.purple, fontSize: "8px", fontWeight: 700, cursor: "pointer", padding: "13px 8px 10px", margin: "-10px -8px", position: "relative" }}
                     >
                       {VEHICLE_LABEL[currentRide.vehicleType]} · שינוי
                     </button>
@@ -2331,7 +2350,7 @@ export function MobileHomeMock() {
                   type="button"
                   aria-label="עריכת צבעי הרצועה"
                   onClick={() => setEditingNightColors((v) => !v)}
-                  style={{ background: "none", border: "none", cursor: "pointer", display: "flex", padding: "2px" }}
+                  style={{ background: "none", border: "none", cursor: "pointer", display: "flex", padding: "11px", margin: "-9px" }}
                 >
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke={COLOR.purple} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                     <path d="M12 20h9" />
@@ -2525,7 +2544,7 @@ export function MobileHomeMock() {
               type="button"
               aria-label="עריכת המטבעות"
               onClick={() => setEditingRates((v) => !v)}
-              style={{ position: "absolute", top: "8px", left: "8px", background: "none", border: "none", cursor: "pointer", display: "flex", padding: "3px", zIndex: 1 }}
+              style={{ position: "absolute", top: "0", left: "0", background: "none", border: "none", cursor: "pointer", display: "flex", padding: "11px", zIndex: 1 }}
             >
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke={COLOR.textMuted} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <path d="M12 20h9" />
@@ -2543,15 +2562,15 @@ export function MobileHomeMock() {
               )}
             </div>
 
-            {/* מטבע-ההשוואה של הריבועים ניתן-לעריכה (היה THB קבוע בקוד) — לפי
-                העיקרון "תמיד עריכה, לא משהו קבוע". ברירת-המחדל נשארת THB. */}
+            {/* מטבע-ההשוואה של הריבועים ניתן-לעריכה — לפי העיקרון "תמיד עריכה,
+                לא משהו קבוע". ברירת-המחדל: המטבע המקומי של יעד הטיול. */}
             <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "8px" }}>
               <span style={{ fontSize: "10px", color: COLOR.textMuted }}>ביחס ל-{rateBaseCurrency}</span>
               <button
                 type="button"
                 aria-label="עריכת מטבע ההשוואה"
                 onClick={() => setEditingRateBase((v) => !v)}
-                style={{ background: "none", border: "none", cursor: "pointer", display: "flex", padding: "2px" }}
+                style={{ background: "none", border: "none", cursor: "pointer", display: "flex", padding: "11px", margin: "-9px" }}
               >
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke={COLOR.purple} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d="M12 20h9" />
@@ -3075,7 +3094,7 @@ export function MobileHomeMock() {
 
             <div style={{ flex: 1, overflowY: "auto", padding: "16px", display: "flex", flexDirection: "column", gap: "10px" }}>
               <div style={{ alignSelf: "flex-start", maxWidth: "80%", background: COLOR.cardBg, border: `1px solid ${COLOR.cardBorder}`, borderRadius: "16px 16px 16px 4px", padding: "10px 14px", fontSize: "13px" }}>
-                היי{currentUser ? ` ${currentUser.displayName}` : ""}! איך אפשר לעזור לך עם הטיול לתאילנד היום? 👋
+                היי{currentUser ? ` ${currentUser.displayName}` : ""}! איך אפשר לעזור לך {activeTripInfo ? `עם הטיול ל${activeTripInfo.name}` : "בתכנון הטיול"} היום? 👋
               </div>
               <div
                 style={{
@@ -3219,36 +3238,40 @@ export function MobileHomeMock() {
       {notificationsOpen ? (
         <BottomSheetPanel title="התראות" onClose={() => setNotificationsOpen(false)}>
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            {notifications.map((n) => (
-              <div
-                key={n.id}
-                style={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: "10px",
-                  padding: "12px",
-                  borderRadius: "14px",
-                  background: n.read ? "transparent" : "rgba(138,90,223,0.1)",
-                  border: `1px solid ${n.read ? COLOR.cardBorder : COLOR.purple + "40"}`,
-                }}
-              >
-                <span aria-hidden style={{ width: "8px", height: "8px", borderRadius: "50%", background: n.read ? "transparent" : COLOR.purple, marginTop: "6px", flexShrink: 0 }} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 800, fontSize: "13px", color: "#fff" }}>{n.title}</div>
-                  <div style={{ fontSize: "12px", color: COLOR.textSecondary, marginTop: "2px" }}>{n.body}</div>
-                  <div style={{ fontSize: "10.5px", color: COLOR.textMuted, marginTop: "4px" }}>{n.time}</div>
-                </div>
-                {!n.read ? (
+            {visibleReminders.length === 0 ? (
+              <div style={{ fontSize: "12.5px", color: COLOR.textSecondary, textAlign: "center", padding: "12px" }}>אין כרגע תזכורות</div>
+            ) : (
+              visibleReminders.map((r) => (
+                <div
+                  key={r.id}
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: "10px",
+                    padding: "12px",
+                    borderRadius: "14px",
+                    background: "rgba(138,90,223,0.1)",
+                    border: `1px solid ${COLOR.purple}40`,
+                  }}
+                >
+                  <span aria-hidden style={{ width: "8px", height: "8px", borderRadius: "50%", background: r.tone === "danger" ? COLOR.danger : r.tone === "warning" ? COLOR.warning : COLOR.purple, marginTop: "6px", flexShrink: 0 }} />
+                  <Link href={r.href} style={{ flex: 1, minWidth: 0, textDecoration: "none" }}>
+                    <div style={{ fontWeight: 800, fontSize: "13px", color: "#fff" }}>{r.title}</div>
+                    <div style={{ fontSize: "12px", color: COLOR.textSecondary, marginTop: "2px" }}>{r.body}</div>
+                  </Link>
                   <button
                     type="button"
-                    onClick={() => setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)))}
-                    style={{ fontSize: "10.5px", fontWeight: 700, color: COLOR.purple, background: "none", border: "none", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }}
+                    onClick={() => dismissReminder(r.id)}
+                    style={{ fontSize: "10.5px", fontWeight: 700, color: COLOR.purple, background: "none", border: "none", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0, minHeight: "32px", padding: "0 4px" }}
                   >
                     סמן כנקרא
                   </button>
-                ) : null}
-              </div>
-            ))}
+                </div>
+              ))
+            )}
+            <Link href="/notifications" style={{ fontSize: "12px", fontWeight: 700, color: COLOR.purple, textAlign: "center", padding: "8px", textDecoration: "none" }}>
+              למרכז ההתראות ←
+            </Link>
           </div>
         </BottomSheetPanel>
       ) : null}
@@ -3257,7 +3280,7 @@ export function MobileHomeMock() {
           actions.ts), עם מצב-טעינה/שגיאה אמיתיים; נופל חזרה לנתוני-הדגמה
           המסומנים בבירור רק אם החיבור נכשל. */}
       {weatherDetailOpen ? (
-        <BottomSheetPanel title="מזג אוויר — בנגקוק" onClose={() => setWeatherDetailOpen(false)}>
+        <BottomSheetPanel title={placeLabel ? `מזג אוויר — ${placeLabel}` : "מזג אוויר"} onClose={() => setWeatherDetailOpen(false)}>
           {weather.status === "loading" ? (
             <div style={{ fontSize: "9.5px", fontWeight: 700, color: COLOR.textSecondary, background: "rgba(255,255,255,0.06)", border: `1px solid ${COLOR.cardBorder}`, borderRadius: "999px", padding: "2px 8px", display: "inline-block", marginBottom: "12px" }}>
               טוען נתונים מ-Open-Meteo...
@@ -3268,17 +3291,17 @@ export function MobileHomeMock() {
             </div>
           ) : (
             <div style={{ fontSize: "9.5px", fontWeight: 700, color: COLOR.warning, background: "rgba(245,165,68,0.14)", border: `1px solid ${COLOR.warning}40`, borderRadius: "999px", padding: "2px 8px", display: "inline-block", marginBottom: "12px" }}>
-              {isOnline ? "החיבור למקור מזג-האוויר נכשל" : "אין חיבור לאינטרנט"} — מוצגים נתוני הדגמה
+              {weather.status === "none" ? "אין טיול פעיל — מזג האוויר יוצג לפי יעד הטיול" : isOnline ? "החיבור למקור מזג-האוויר נכשל" : "אין חיבור לאינטרנט"}
             </div>
           )}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
             {[
-              { label: "טמפרטורה", value: weather.data ? `${Math.round(weather.data.temperatureC ?? 0)}°` : "26°" },
-              { label: "מרגיש כמו", value: weather.data?.feelsLikeC != null ? `${Math.round(weather.data.feelsLikeC)}°` : "29°" },
-              { label: "מצב שמיים", value: weather.data?.condition ?? "בהיר" },
-              { label: "סיכוי לגשם", value: weather.data?.precipitationProbabilityPercent != null ? `${weather.data.precipitationProbabilityPercent}%` : "10%" },
-              { label: "מינימום", value: weather.data?.minTemperatureC != null ? `${Math.round(weather.data.minTemperatureC)}°` : "24°" },
-              { label: "מקסימום", value: weather.data?.maxTemperatureC != null ? `${Math.round(weather.data.maxTemperatureC)}°` : "33°" },
+              { label: "טמפרטורה", value: weather.data?.temperatureC != null ? `${Math.round(weather.data.temperatureC)}°` : "—" },
+              { label: "מרגיש כמו", value: weather.data?.feelsLikeC != null ? `${Math.round(weather.data.feelsLikeC)}°` : "—" },
+              { label: "מצב שמיים", value: weather.data?.condition ?? "—" },
+              { label: "סיכוי לגשם", value: weather.data?.precipitationProbabilityPercent != null ? `${weather.data.precipitationProbabilityPercent}%` : "—" },
+              { label: "מינימום", value: weather.data?.minTemperatureC != null ? `${Math.round(weather.data.minTemperatureC)}°` : "—" },
+              { label: "מקסימום", value: weather.data?.maxTemperatureC != null ? `${Math.round(weather.data.maxTemperatureC)}°` : "—" },
             ].map((row) => (
               <div key={row.label} style={{ background: "#0e1930", border: `1px solid ${COLOR.cardBorder}`, borderRadius: "12px", padding: "10px" }}>
                 <div style={{ fontSize: "11px", color: COLOR.textMuted }}>{row.label}</div>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { COLOR, SPACE, inputStyle, PillTabs } from "../../design-system";
-import { companionColor, formatMoney, type Companion } from "../../wallet-data";
+import { companionColor, formatMoney, type Companion, parseAmountInput } from "../../wallet-data";
 import { NO_ACTIVE_TRIP_ID } from "../../trips-data";
 import { ME_ID, customSplitDifference, splitEqualCents, type SplitMode } from "../../split-logic";
 
@@ -29,7 +29,7 @@ export function splitFieldsForSave(state: SplitFormState, amount: number): { ok:
   if (state.splitMode === "custom") {
     const amounts: Record<string, number> = {};
     for (const id of state.splitWith) {
-      const v = Number(state.customAmounts[id] ?? "");
+      const v = parseAmountInput(state.customAmounts[id] || "0"); // ריק = 0, כמו קודם
       if (!Number.isFinite(v) || v < 0) return { ok: false, error: "סכומי החלוקה חייבים להיות מספרים חיוביים" };
       amounts[id] = v;
     }
@@ -103,7 +103,7 @@ export function SplitFields({ state, onChange, companions, amount, currency, tri
 
   const equalPreview = state.splitWith.length > 0 && amount > 0 ? splitEqualCents(Math.round(amount * 100), state.splitWith) : {};
   const customNumbers: Record<string, number> = {};
-  for (const id of state.splitWith) customNumbers[id] = Number(state.customAmounts[id] ?? "") || 0;
+  for (const id of state.splitWith) customNumbers[id] = parseAmountInput(state.customAmounts[id] ?? "") || 0;
   const remaining = amount > 0 ? customSplitDifference(amount, customNumbers, state.splitWith) : 0;
 
   return (
@@ -148,7 +148,7 @@ export function SplitFields({ state, onChange, companions, amount, currency, tri
                   <span style={{ fontSize: "13px", color: COLOR.textPrimary }}>{nameOf(id)}</span>
                   {state.splitMode === "custom" ? (
                     <input
-                      type="number"
+                      type="text"
                       inputMode="decimal"
                       min={0}
                       aria-label={`הסכום של ${nameOf(id)}`}

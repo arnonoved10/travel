@@ -34,6 +34,7 @@ function mk(labels: string[], done = false): PackingItem[] {
 export default function PackingListScreen() {
   const [categories, setCategories] = useState<PackingCategory[]>(DEFAULT_CATEGORIES);
   const [newItem, setNewItem] = useState("");
+  const [newItemError, setNewItemError] = useState<string | null>(null);
   const [tripId] = useState(() => currentScopeTripId());
 
   useEffect(() => {
@@ -52,7 +53,8 @@ export default function PackingListScreen() {
   }
 
   function addCustom() {
-    if (!newItem.trim()) return;
+    if (!newItem.trim()) return setNewItemError("יש להזין שם לפריט");
+    setNewItemError(null);
     persist(categories.map((c) => (c.key !== "custom" ? c : { ...c, items: [...c.items, { id: `custom-${Date.now()}`, label: newItem.trim(), done: false }] })));
     setNewItem("");
   }
@@ -95,7 +97,8 @@ export default function PackingListScreen() {
             <div style={{ display: "flex", flexDirection: "column", gap: SPACE.xs }}>
               {cat.items.map((item) => (
                 <div key={item.id} style={{ display: "flex", alignItems: "center", gap: SPACE.sm, padding: "9px 12px", borderRadius: "10px", background: COLOR.card, border: `1px solid ${COLOR.border}` }}>
-                  <label style={{ display: "flex", alignItems: "center", gap: SPACE.sm, flex: 1, minWidth: 0, cursor: "pointer" }}>
+                  {/* padding+margin שליליים: כל גובה-השורה לחיץ (לא רק ה-checkbox של 13px) בלי לשנות את המראה */}
+                  <label style={{ display: "flex", alignItems: "center", gap: SPACE.sm, flex: 1, minWidth: 0, cursor: "pointer", padding: "9px 0", margin: "-9px 0" }}>
                     <input type="checkbox" checked={item.done} onChange={() => toggle(cat.key, item.id)} />
                     <span style={{ fontSize: "12.5px", color: item.done ? COLOR.textSecondary : COLOR.textPrimary, textDecoration: item.done ? "line-through" : "none" }}>{item.label}</span>
                     {item.done ? <CheckIcon size={14} /> : null}
@@ -104,7 +107,7 @@ export default function PackingListScreen() {
                     type="button"
                     onClick={() => removeItem(cat.key, item.id, item.label)}
                     aria-label={`מחיקת ${item.label}`}
-                    style={{ width: "24px", height: "24px", borderRadius: "7px", background: "none", border: "none", color: COLOR.danger, cursor: "pointer", fontSize: "13px", flexShrink: 0 }}
+                    style={{ width: "32px", height: "32px", margin: "-4px", borderRadius: "7px", background: "none", border: "none", color: COLOR.danger, cursor: "pointer", fontSize: "13px", flexShrink: 0 }}
                   >
                     ✕
                   </button>
@@ -117,8 +120,24 @@ export default function PackingListScreen() {
       })}
 
       <div style={{ display: "flex", gap: SPACE.sm }}>
-        <input value={newItem} onChange={(e) => setNewItem(e.target.value)} placeholder="פריט חדש" style={{ flex: 1, padding: "10px 12px", borderRadius: "12px", background: COLOR.cardElevated, border: `1px solid ${COLOR.border}`, color: COLOR.textPrimary }} />
+        <input
+          value={newItem}
+          onChange={(e) => {
+            setNewItem(e.target.value);
+            if (newItemError) setNewItemError(null);
+          }}
+          placeholder="פריט חדש"
+          aria-label="פריט חדש"
+          aria-invalid={newItemError ? true : undefined}
+          aria-describedby={newItemError ? "packing-new-item-error" : undefined}
+          style={{ flex: 1, padding: "10px 12px", borderRadius: "12px", background: COLOR.cardElevated, border: `1px solid ${newItemError ? COLOR.danger : COLOR.border}`, color: COLOR.textPrimary }}
+        />
       </div>
+      {newItemError ? (
+        <div id="packing-new-item-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>
+          {newItemError}
+        </div>
+      ) : null}
       <PrimaryButton onClick={addCustom}>הוסף פריט מותאם אישית</PrimaryButton>
     </ScreenShell>
   );

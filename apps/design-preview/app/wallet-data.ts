@@ -696,3 +696,63 @@ export function applyBalanceDeltas(balances: CurrencyBalance[], deltas: BalanceD
   }
   return arr;
 }
+
+// ============================== עלות-מלון ללילה ==============================
+
+/** לילות בין צ'ק-אין לצ'ק-אאוט (תאריכי ISO), 0 כשחסר/לא תקין. */
+export function nightsBetween(checkIn: string, checkOut: string | undefined): number {
+  if (!checkIn || !checkOut) return 0;
+  const a = Date.parse(`${checkIn}T00:00:00Z`);
+  const b = Date.parse(`${checkOut}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
+  return Math.max(0, Math.round((b - a) / 86400000));
+}
+
+/**
+ * לילות-המלון שמכוסים בהוצאות-מלון המקושרות להזמנה (Expense.bookingId) —
+ * לפי צ'ק-אין/צ'ק-אאוט של ההזמנה עצמה, לא לפי אורך הטיול כולו. כל הזמנה
+ * נספרת פעם אחת גם אם יש לה כמה הוצאות. הוצאות-מלון בלי הזמנה מקושרת לא
+ * נכללות (אין להן מספר לילות ידוע).
+ */
+export function hotelNightsFromBookings(
+  expenses: Pick<Expense, "category" | "bookingId">[],
+  bookings: { id: string; category: string; checkIn: string; checkOut?: string; status?: string }[],
+): { nights: number; bookingIds: Set<string> } {
+  const bookingIds = new Set<string>();
+  let nights = 0;
+  for (const e of expenses) {
+    if (e.category !== "מלון" || !e.bookingId || bookingIds.has(e.bookingId)) continue;
+    const b = bookings.find((x) => x.id === e.bookingId);
+    if (!b || b.category !== "hotel" || b.status === "cancelled") continue;
+    const n = nightsBetween(b.checkIn, b.checkOut);
+    if (n <= 0) continue;
+    bookingIds.add(b.id);
+    nights += n;
+  }
+  return { nights, bookingIds };
+}
+
+// ============================== קלט סכומים ==============================
+
+/**
+ * ממיר טקסט שהמשתמש הקליד בשדה-סכום למספר — במקום Number()/type="number":
+ * שדה type="number" מחזיר "" על "1,5" (פסיק עשרוני, נפוץ במקלדות אירופיות)
+ * וזה נשמר בשקט כ-0. כללים:
+ * - רווחים/גרש (1 000 / 1'000) מוסרים.
+ * - פסיק ונקודה יחד ("1,234.5") — הפסיק הוא מפריד-אלפים.
+ * - פסיקים בקבוצות של 3 בלבד ("1,500", "12,345,678") — מפריד-אלפים
+ *   (המוסכמה בישראל). כל פסיק אחר ("1,5", "12,75") — נקודה עשרונית.
+ * - ריק או לא-חוקי → NaN (לא 0!), כך שבדיקות "> 0" / "isFinite" נכשלות כמו
+ *   שצריך. מספר שהועבר כמו-שהוא מוחזר כמו-שהוא.
+ */
+export function parseAmountInput(input: string | number | null | undefined): number {
+  if (typeof input === "number") return input;
+  if (input == null) return NaN;
+  let t = String(input).trim().replace(/[\s\u00a0\u202f']/g, "");
+  if (!t) return NaN;
+  if (t.includes(",") && t.includes(".")) t = t.replace(/,/g, "");
+  else if (/^-?\d{1,3}(,\d{3})+$/.test(t)) t = t.replace(/,/g, "");
+  else if ((t.match(/,/g) ?? []).length === 1) t = t.replace(",", ".");
+  if (!/^-?(\d+\.?\d*|\.\d+)$/.test(t)) return NaN;
+  return Number(t);
+}

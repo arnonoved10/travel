@@ -37,6 +37,8 @@ export default function PersonalTrackerScreen() {
   const [state, setState] = useState<TrackerState>(DEFAULT_STATE);
   const [newLabel, setNewLabel] = useState<Record<string, string>>({});
   const [newAmount, setNewAmount] = useState<Record<string, string>>({});
+  // שגיאת-ולידציה לכל סקשן בנפרד — קודם לחיצה עם שדות ריקים פשוט לא עשתה כלום.
+  const [errors, setErrors] = useState<Record<string, { field: "label" | "amount"; message: string } | undefined>>({});
   const [tripId] = useState(() => currentScopeTripId());
 
   useEffect(() => {
@@ -53,7 +55,9 @@ export default function PersonalTrackerScreen() {
   function addEntry(key: keyof TrackerState) {
     const label = newLabel[key]?.trim();
     const amount = Number(newAmount[key]);
-    if (!label || !(amount > 0)) return;
+    if (!label) return setErrors((p) => ({ ...p, [key]: { field: "label", message: "יש להזין תיאור" } }));
+    if (!(amount > 0)) return setErrors((p) => ({ ...p, [key]: { field: "amount", message: "יש להזין סכום גדול מ-0" } }));
+    setErrors((p) => ({ ...p, [key]: undefined }));
     const entry: TrackerEntry = { id: nextId("trk"), date: new Date().toISOString().slice(0, 16).replace("T", " "), label, amount, currency: "EUR" };
     persist({ ...state, [key]: [...state[key], entry] });
     setNewLabel((p) => ({ ...p, [key]: "" }));
@@ -85,7 +89,7 @@ export default function PersonalTrackerScreen() {
                   type="button"
                   onClick={() => removeEntry(sec.key, entry.id, entry.label)}
                   aria-label={`מחיקת ${entry.label}`}
-                  style={{ width: "20px", height: "20px", borderRadius: "6px", background: "none", border: "none", color: COLOR.danger, cursor: "pointer", fontSize: "12px", flexShrink: 0 }}
+                  style={{ width: "32px", height: "32px", margin: "-6px", borderRadius: "6px", background: "none", border: "none", color: COLOR.danger, cursor: "pointer", fontSize: "12px", flexShrink: 0 }}
                 >
                   ✕
                 </button>
@@ -95,19 +99,36 @@ export default function PersonalTrackerScreen() {
           <div style={{ display: "flex", gap: SPACE.xs }}>
             <input
               value={newLabel[sec.key] ?? ""}
-              onChange={(e) => setNewLabel((p) => ({ ...p, [sec.key]: e.target.value }))}
+              onChange={(e) => {
+                setNewLabel((p) => ({ ...p, [sec.key]: e.target.value }));
+                if (errors[sec.key]) setErrors((p) => ({ ...p, [sec.key]: undefined }));
+              }}
               placeholder="תיאור"
-              style={{ flex: 2, padding: "8px 10px", borderRadius: "10px", background: COLOR.cardElevated, border: `1px solid ${COLOR.border}`, color: COLOR.textPrimary, fontSize: "12px" }}
+              aria-label={`תיאור — ${sec.label}`}
+              aria-invalid={errors[sec.key]?.field === "label" ? true : undefined}
+              aria-describedby={errors[sec.key] ? `tracker-error-${sec.key}` : undefined}
+              style={{ flex: 2, padding: "8px 10px", borderRadius: "10px", background: COLOR.cardElevated, border: `1px solid ${errors[sec.key]?.field === "label" ? COLOR.danger : COLOR.border}`, color: COLOR.textPrimary, fontSize: "12px" }}
             />
             <input
               value={newAmount[sec.key] ?? ""}
-              onChange={(e) => setNewAmount((p) => ({ ...p, [sec.key]: e.target.value }))}
+              onChange={(e) => {
+                setNewAmount((p) => ({ ...p, [sec.key]: e.target.value }));
+                if (errors[sec.key]) setErrors((p) => ({ ...p, [sec.key]: undefined }));
+              }}
               onFocus={(e) => e.target.select()}
               placeholder="€"
               type="number"
-              style={{ flex: 1, padding: "8px 10px", borderRadius: "10px", background: COLOR.cardElevated, border: `1px solid ${COLOR.border}`, color: COLOR.textPrimary, fontSize: "12px" }}
+              aria-label={`סכום באירו — ${sec.label}`}
+              aria-invalid={errors[sec.key]?.field === "amount" ? true : undefined}
+              aria-describedby={errors[sec.key] ? `tracker-error-${sec.key}` : undefined}
+              style={{ flex: 1, padding: "8px 10px", borderRadius: "10px", background: COLOR.cardElevated, border: `1px solid ${errors[sec.key]?.field === "amount" ? COLOR.danger : COLOR.border}`, color: COLOR.textPrimary, fontSize: "12px" }}
             />
           </div>
+          {errors[sec.key] ? (
+            <div id={`tracker-error-${sec.key}`} role="alert" style={{ color: COLOR.danger, fontSize: "12.5px", marginTop: SPACE.xs }}>
+              {errors[sec.key]?.message}
+            </div>
+          ) : null}
           <PrimaryButton onClick={() => addEntry(sec.key)} style={{ marginTop: SPACE.sm, minHeight: "38px", fontSize: "12.5px" }}>
             {sec.addLabel}
           </PrimaryButton>

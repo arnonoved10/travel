@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useSafeBack } from "../use-safe-back";
 
 /**
  * גרסה מבודדת ומקומית (רק למסך /route) של רכיבי-shared.tsx המקוריים,
@@ -167,12 +167,12 @@ export function LegacyDepositIcon({ color = "#fff", size = 16 }: { color?: strin
 }
 
 export function LegacyScreenHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: React.ReactNode }) {
-  const router = useRouter();
+  const goBack = useSafeBack();
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
       <button
         type="button"
-        onClick={() => router.back()}
+        onClick={() => goBack()}
         aria-label="חזרה"
         style={{
           width: "36px",

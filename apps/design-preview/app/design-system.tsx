@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import type { CSSProperties, ReactNode } from "react";
+import { useFieldAssociation } from "./field-a11y";
+import { useSafeBack } from "./use-safe-back";
 
 /**
  * שכבת-העיצוב האחידה לכל 38 המסכים, לפי המפרט המדויק שסופק (ערכי-צבע/
@@ -69,12 +71,12 @@ export function ScreenShell({ children, noBottomPad = false }: { children: React
 }
 
 export function ScreenHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
-  const router = useRouter();
+  const handleBack = useSafeBack();
   return (
     <div style={{ display: "flex", alignItems: "center", gap: SPACE.md }}>
       <button
         type="button"
-        onClick={() => router.back()}
+        onClick={handleBack}
         aria-label="חזרה"
         style={{
           width: "40px",
@@ -302,11 +304,13 @@ export function Badge({ children, tone = "muted" }: { children: ReactNode; tone?
   );
 }
 
+/** תווית + שדה. התווית מקושרת לשדה (htmlFor/id) או לקבוצה (aria-labelledby) — ר' field-a11y.ts. */
 export function Field({ label, children }: { label: string; children: ReactNode }) {
+  const { labelProps, groupProps, content } = useFieldAssociation(children);
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: SPACE.xs }}>
-      <label style={{ ...FONT.small, color: COLOR.textSecondary, fontWeight: 600 }}>{label}</label>
-      {children}
+    <div style={{ display: "flex", flexDirection: "column", gap: SPACE.xs }} {...groupProps}>
+      <label {...labelProps} style={{ ...FONT.small, color: COLOR.textSecondary, fontWeight: 600 }}>{label}</label>
+      {content}
     </div>
   );
 }

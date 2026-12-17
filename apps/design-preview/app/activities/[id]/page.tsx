@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useSafeBack } from "../../use-safe-back";
 import { ScreenShell, ScreenHeader, Card, DangerButton, PrimaryButton, PinIcon, CalendarIcon, ClockIcon, COLOR, SPACE } from "../../design-system";
 import { findActivity, deleteActivity, type TripActivity } from "../../trip-content";
 import { activeTrip, currentScopeTripId } from "../../trips-data";
@@ -10,6 +11,7 @@ const CATEGORY_LABEL: Record<TripActivity["category"], string> = { אתר: "את
 
 export default function ActivityDetailsScreen() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const params = useParams<{ id: string }>();
   const [result, setResult] = useState<{ activity: TripActivity; date: string } | null | undefined>(undefined);
   const [tripId, setTripId] = useState<string | null>(null);
@@ -84,7 +86,7 @@ export default function ActivityDetailsScreen() {
           onClick={() => {
             if (confirm(`למחוק את הפעילות "${activity.title}"?`)) {
               deleteActivity(scopedTripId, activity.id);
-              router.back();
+              goBack();
             }
           }}
         >

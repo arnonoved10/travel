@@ -11,6 +11,8 @@ import { addDaysISO, diffDaysISO, shiftTripContent, countOutOfRange } from "../.
 import { DateRangePicker } from "../../date-range-picker";
 import { useWalletStore } from "../../wallet-store";
 import { formatMoney, today } from "../../wallet-data";
+import { shareOrCopy, buildTripShareText, type ShareOutcome } from "../../share-link";
+import { ShareFeedback } from "../../share-feedback";
 
 export default function TripOverviewScreen() {
   const router = useRouter();
@@ -21,6 +23,8 @@ export default function TripOverviewScreen() {
   const [editingDates, setEditingDates] = useState(false);
   const [editingDetails, setEditingDetails] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
+  const [shareOutcome, setShareOutcome] = useState<ShareOutcome | null>(null);
+  const [shareText, setShareText] = useState("");
   // תמיד נקרא (חוקי-Hooks), גם אם הטיול הזה אינו הפעיל — אבל מה שהוא
   // מחזיר שייך תמיד ל"הטיול הפעיל" (currentScopeTripId), ולכן משתמשים בו
   // בפועל רק כש-canEditRoute (למטה) אמיתי, אחרת היינו מציגים תקציב/הוצאות
@@ -50,19 +54,10 @@ export default function TripOverviewScreen() {
 
   async function handleShareTrip() {
     if (!trip) return;
-    const shareData = { title: trip.name, text: `הטיול שלי ל${trip.name}: ${fmt(trip.startDate)} - ${fmt(trip.endDate)}`, url: typeof window !== "undefined" ? window.location.href : undefined };
-    if (typeof navigator !== "undefined" && navigator.share) {
-      try {
-        await navigator.share(shareData);
-        return;
-      } catch {
-        // המשתמש ביטל את השיתוף
-      }
-    }
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      await navigator.clipboard.writeText(`${shareData.text}\n${shareData.url ?? ""}`);
-      alert("פרטי הטיול הועתקו");
-    }
+    // טקסט ולא קישור: נתוני הטיול שמורים רק במכשיר הזה — קישור היה מציג "לא נמצא" אצל המקבל.
+    const text = buildTripShareText(trip, stops);
+    setShareText(text);
+    setShareOutcome(await shareOrCopy({ title: trip.name, text }));
   }
 
   return (
@@ -80,6 +75,7 @@ export default function TripOverviewScreen() {
           </button>
         }
       />
+      <ShareFeedback outcome={shareOutcome} text={shareText} onDismiss={() => setShareOutcome(null)} />
 
       <div style={{ position: "relative", height: "150px", borderRadius: "16px", overflow: "hidden", background: `linear-gradient(160deg, ${COLOR.primary}55, ${COLOR.cardElevated})`, border: `1px solid ${COLOR.border}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
         <FlagIcon countryCode={trip.countryCode} size={56} />

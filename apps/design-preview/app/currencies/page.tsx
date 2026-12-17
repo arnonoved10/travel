@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useSafeBack } from "../use-safe-back";
 import { ScreenShell } from "../design-system";
 import { CurrenciesSection } from "../more/page";
 import { useWalletStore } from "../wallet-store";
@@ -15,11 +15,11 @@ import { ToastBar } from "../toast-bar";
  * שני מופעים נפרדים של ה-hook עם שני state של טוסט לא-מסונכרנים.
  */
 export default function CurrenciesScreen() {
-  const router = useRouter();
+  const goBack = useSafeBack();
   const store = useWalletStore();
   return (
     <ScreenShell>
-      <CurrenciesSection onBack={() => router.back()} store={store} />
+      <CurrenciesSection onBack={() => goBack()} store={store} />
       <ToastBar toast={store.toast} />
     </ScreenShell>
   );

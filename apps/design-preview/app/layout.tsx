@@ -5,6 +5,7 @@ import "./globals.css";
 import { ServiceWorkerRegistration } from "../components/service-worker-registration";
 import { AIAssistantGate } from "./ai-assistant-gate";
 import { ImageMigrationRunner } from "./image-migration-runner";
+import { NavigationEntryRecorder } from "./navigation-entry-recorder";
 
 const assistant = Assistant({
   subsets: ["latin", "hebrew"],
@@ -13,9 +14,14 @@ const assistant = Assistant({
 });
 
 export const metadata: Metadata = {
-  title: "Trip Master — Design Preview",
-  description: "גרסת-תצוגה מבודדת של עיצוב האפליקציה — נתונים מקומיים בלבד, לא מחוברת ל-Supabase או לאפליקציה האמיתית.",
+  title: "Trip Master",
+  description: "ניהול טיולים אישי — תוכנית, הזמנות, ארנק ומפה במקום אחד.",
   manifest: "/manifest.json",
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+  },
+  appleWebApp: { capable: true, title: "Trip Master", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {
@@ -39,6 +45,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <ServiceWorkerRegistration />
         <ImageMigrationRunner />
+        <NavigationEntryRecorder />
         {children}
         <AIAssistantGate />
       </body>

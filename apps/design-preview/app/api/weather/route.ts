@@ -51,6 +51,8 @@ export async function GET(request: Request) {
       sunset: daily[0]?.sunset ?? null,
       hourly: hourly.map((h) => ({ time: h.forecastAt, temperatureC: h.temperatureC, condition: h.condition, precipitationProbabilityPercent: h.precipitationProbabilityPercent })),
       provider: current.provider,
+      // אזור-הזמן (IANA) של הנקודה, כפי ש-Open-Meteo מחזיר עם timezone=auto — לשעון-העולם בדף הבית.
+      timezone: current.timezone ?? null,
     });
   } catch {
     return NextResponse.json(null);

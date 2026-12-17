@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { ScreenShell, ScreenHeader, Card, Money, PrimaryButton, EditIcon, TrashIcon, inputStyle, COLOR, SPACE } from "../../design-system";
-import { formatMoney, categoryColor, type Category } from "../../wallet-data";
+import { formatMoney, categoryColor, hotelNightsFromBookings, type Category, parseAmountInput } from "../../wallet-data";
+import { loadBookings, type Booking } from "../../bookings-data";
 import { CurrencyPickerButton } from "../../pickers";
 import { useWalletStore } from "../../wallet-store";
-import { activeTrip, type DemoTrip } from "../../trips-data";
 import { myShareOf, isSharedExpense } from "../../split-logic";
 
 const CATEGORY_COLOR: Record<Category, string> = {
@@ -21,11 +21,11 @@ const CATEGORY_COLOR: Record<Category, string> = {
  * (לא נתוני-דמו קבועים בפני עצמם), דרך useWalletStore הקיים. */
 export default function ReportsScreen() {
   const store = useWalletStore();
-  const [trip, setTrip] = useState<DemoTrip | null>(null);
+  const [bookings, setBookings] = useState<Booking[]>([]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- activeTrip() reads localStorage; read after mount for SSR-safe hydration
-    setTrip(activeTrip());
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- bookings live in localStorage; read after mount for SSR-safe hydration
+    setBookings(loadBookings());
   }, []);
 
   if (!store.hydrated) return null;
@@ -68,8 +68,13 @@ export default function ReportsScreen() {
   const totalAdded = store.additions.filter((a) => a.amount > 0).reduce((sum, a) => sum + (store.convertAmount(a.amount, a.currency, "ILS") ?? 0), 0);
   const avgPerDay = totalSpent / spendDays;
 
-  const hotelStats = byCategory.get("מלון");
-  const avgPerNight = hotelStats && trip && trip.nights > 0 ? hotelStats.total / trip.nights : null;
+  // ממוצע ללילה לפי הלילות של הזמנות-המלון עצמן (צ׳ק-אין/צ׳ק-אאוט), לא לפי
+  // מספר הלילות של הטיול כולו. רק הוצאות-מלון שמקושרות להזמנה נכללות.
+  const hotelNights = hotelNightsFromBookings(store.expenses, bookings);
+  const linkedHotelILS = store.expenses
+    .filter((e) => e.category === "מלון" && e.bookingId && hotelNights.bookingIds.has(e.bookingId))
+    .reduce((sum, e) => sum + (store.convertAmount(myShareOf(e), e.currency, "ILS") ?? 0), 0);
+  const avgPerNight = hotelNights.nights > 0 ? linkedHotelILS / hotelNights.nights : null;
 
   return (
     <ScreenShell>
@@ -109,7 +114,7 @@ export default function ReportsScreen() {
                   </div>
                   <div style={{ fontSize: "10.5px", color: COLOR.textSecondary, paddingInlineStart: "18px" }}>
                     {count} {count === 1 ? "פעם" : "פעמים"} · ממוצע {formatMoney(avgPerExpense, "ILS")} להוצאה · {avgPerDayThisCategory < 1 ? avgPerDayThisCategory.toFixed(2) : avgPerDayThisCategory.toFixed(1)} ליום
-                    {cat === "מלון" && avgPerNight != null ? ` · ${formatMoney(avgPerNight, "ILS")} ללילה (${trip!.nights} לילות)` : ""}
+                    {cat === "מלון" && avgPerNight != null ? ` · ${formatMoney(avgPerNight, "ILS")} ללילה (${hotelNights.nights} לילות לפי ההזמנות)` : ""}
                   </div>
                 </div>
               );
@@ -163,6 +168,7 @@ function BudgetCard({ store, totalSpent }: { store: ReturnType<typeof useWalletS
   const [editing, setEditing] = useState(store.budget == null);
   const [amount, setAmount] = useState(store.budget ? String(store.budget.amount) : "");
   const [currency, setCurrency] = useState<string | null>(store.budget?.currency ?? store.baseCurrency);
+  const [error, setError] = useState<string | null>(null);
 
   // מרענן את הטופס בכל פעם שנכנסים למצב-עריכה/ריק — כדי שמחיקת תקציב לא
   // תשאיר ערכים ישנים בשדות (למשל אחרי מחיקה, השדה חייב להיות נקי ולא
@@ -182,8 +188,10 @@ function BudgetCard({ store, totalSpent }: { store: ReturnType<typeof useWalletS
   const remaining = budgetInILS != null ? Math.max(0, budgetInILS - totalSpent) : null;
 
   function save() {
-    const n = Number(amount);
-    if (!amount || n <= 0 || !currency) return;
+    const n = parseAmountInput(amount);
+    if (!amount.trim() || !Number.isFinite(n) || n <= 0) return setError("יש להזין סכום תקציב גדול מ-0");
+    if (!currency) return setError("יש לבחור מטבע לתקציב");
+    setError(null);
     store.setBudget({ amount: n, currency });
     setEditing(false);
   }
@@ -194,18 +202,22 @@ function BudgetCard({ store, totalSpent }: { store: ReturnType<typeof useWalletS
         <div style={{ fontSize: "12px", color: COLOR.textSecondary }}>הגדרת תקציב לטיול</div>
         <div style={{ display: "flex", gap: SPACE.sm }}>
           <input
-            type="number"
+            type="text" inputMode="decimal"
             min={0}
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => { setAmount(e.target.value); setError(null); }}
             onFocus={(e) => e.target.select()}
             style={{ ...inputStyle, flex: 1 }}
             placeholder="סכום"
+            aria-label="סכום התקציב"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "budget-error" : undefined}
           />
           <div style={{ flex: 1 }}>
             <CurrencyPickerButton selectedCode={currency} onSelect={setCurrency} priorityCodes={store.balances.map((b) => b.code)} />
           </div>
         </div>
+        {error ? <div id="budget-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>{error}</div> : null}
         <PrimaryButton onClick={save}>שמירת תקציב</PrimaryButton>
         {store.budget ? (
           <button

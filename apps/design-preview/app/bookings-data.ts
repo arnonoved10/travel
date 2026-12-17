@@ -73,6 +73,65 @@ export const CATEGORY_LABEL: Record<BookingCategory, string> = {
   attraction: "אטרקציות",
 };
 
+// ---- כללי תאריכים לפי קטגוריה (משותף ליצירה ולעריכה של הזמנה) ----
+// מלון: תאריך-סיום חובה (מכסה לילות). הסעה הלוך-חזור: תאריך-חזרה חובה.
+// רכב: תאריך-החזרה לא חובה. טיסה / הסעה בכיוון אחד / אטרקציה: אין תאריך-
+// סיום בכלל — השדה מוסתר ולא נשמר (קודם נשמר checkOut שהמשתמש לא הזין,
+// ברירת-המחדל של "מלון", ואטרקציה קיבלה checkIn == checkOut).
+
+export type EndDateMode = "required" | "optional" | "none";
+
+export function bookingEndDateMode(category: BookingCategory, isRoundTrip: boolean): EndDateMode {
+  if (category === "hotel") return "required";
+  if (category === "transport") return isRoundTrip ? "required" : "none";
+  if (category === "car") return "optional";
+  return "none";
+}
+
+export const BOOKING_START_DATE_LABEL: Record<BookingCategory, string> = {
+  hotel: "תאריך הגעה",
+  flight: "תאריך הטיסה",
+  transport: "תאריך הנסיעה",
+  car: "תאריך איסוף הרכב",
+  attraction: "תאריך",
+};
+
+/** מצב תאריך-הסיום בטופס *עריכה*: כמו ביצירה, אבל הזמנה קיימת שכבר נשמר לה
+ * תאריך-סיום (למשל כרטיס רב-יומי לאטרקציה מלפני כללי-הקטגוריה) לא מאבדת
+ * אותו בשקט בכל עריכה — השדה מוצג כ"לא חובה" ונשמר. היוצא-מן-הכלל היחיד:
+ * הסעה שהייתה הלוך-חזור והמשתמש כיבה את ההלוך-חזור — אז תאריך-החזרה נמחק. */
+export function bookingEditEndDateMode(original: Pick<Booking, "category" | "isRoundTrip" | "checkOut">, isRoundTrip: boolean): EndDateMode {
+  const mode = bookingEndDateMode(original.category, isRoundTrip);
+  if (mode !== "none" || !original.checkOut) return mode;
+  const roundTripTurnedOff = original.category === "transport" && !!original.isRoundTrip && !isRoundTrip;
+  return roundTripTurnedOff ? "none" : "optional";
+}
+
+/** תווית שדה תאריך-הסיום; null כשאין לקטגוריה תאריך-סיום. */
+export function bookingEndDateLabel(category: BookingCategory, isRoundTrip: boolean, mode: EndDateMode = bookingEndDateMode(category, isRoundTrip)): string | null {
+  if (mode === "none") return null;
+  if (category === "hotel") return "עד תאריך (מכסה את כל הלילות שביניהם)";
+  if (category === "transport" && isRoundTrip) return "תאריך החזרה";
+  if (category === "car") return "תאריך החזרת הרכב (לא חובה)";
+  return "תאריך סיום (לא חובה)";
+}
+
+/** הודעת-שגיאה (עברית) לתאריכי ההזמנה, או null כשתקינים. */
+export function bookingDatesError(category: BookingCategory, isRoundTrip: boolean, checkIn: string, checkOut: string, mode: EndDateMode = bookingEndDateMode(category, isRoundTrip)): string | null {
+  if (!checkIn) return "יש לבחור תאריך";
+  if (mode === "none") return null;
+  if (mode === "required" && !checkOut) return category === "hotel" ? "יש לבחור עד איזה תאריך המלון מוזמן" : "יש לבחור תאריך חזרה להזמנה הלוך-חזור";
+  // מלון: לפחות לילה אחד — checkOut == checkIn היה נשמר כהזמנה של 0 לילות.
+  if (category === "hotel" && checkOut && checkOut <= checkIn) return "תאריך העזיבה מהמלון חייב להיות לפחות לילה אחד אחרי תאריך ההגעה";
+  if (checkOut && checkOut < checkIn) return "תאריך הסיום חייב להיות אחרי תאריך ההתחלה";
+  return null;
+}
+
+/** ה-checkOut שנשמר בפועל: רק כשהמצב (קטגוריה / עריכה) משתמש בו. */
+export function bookingCheckOutToSave(category: BookingCategory, isRoundTrip: boolean, checkOut: string, mode: EndDateMode = bookingEndDateMode(category, isRoundTrip)): string | undefined {
+  return mode !== "none" && checkOut ? checkOut : undefined;
+}
+
 const SK_BOOKINGS = "design-preview-bookings-v1";
 
 export function loadBookings(): Booking[] {

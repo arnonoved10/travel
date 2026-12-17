@@ -3,7 +3,19 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ScreenShell, ScreenHeader, PillTabs, Field, PrimaryButton, inputStyle, COLOR, SPACE } from "../../design-system";
-import { createBooking, syncHotelExpense, CATEGORY_LABEL, FLIGHT_STATUS_LABEL, type BookingCategory, type FlightStatus } from "../../bookings-data";
+import {
+  createBooking,
+  syncHotelExpense,
+  CATEGORY_LABEL,
+  FLIGHT_STATUS_LABEL,
+  BOOKING_START_DATE_LABEL,
+  bookingEndDateMode,
+  bookingEndDateLabel,
+  bookingDatesError,
+  bookingCheckOutToSave,
+  type BookingCategory,
+  type FlightStatus,
+} from "../../bookings-data";
 import { today, defaultCurrencyPriority, type PaymentMethod } from "../../wallet-data";
 import { CurrencyPickerButton } from "../../pickers";
 import { useWalletStore } from "../../wallet-store";
@@ -85,23 +97,37 @@ function NewBookingForm() {
   // מעבר לקטגוריה אחרת ואז שינוי checkIn קדימה) — באג אמיתי שנתפס בבדיקה:
   // זה חסם שמירה בגלל "תאריך העזיבה לפני תאריך ההגעה" עם ולידציה חדשה
   // שלא הייתה קיימת לפני התיקון הזה.
+  // checkOutAuto: הערך הנוכחי מולא אוטומטית (לא הוזן ע"י המשתמש) — במעבר
+  // לקטגוריה שבה תאריך-הסיום רשות (רכב) מנקים ערך אוטומטי במקום להשאיר
+  // את ברירת-המחדל של "מלון" כאילו המשתמש בחר אותה.
+  const [checkOutAuto, setCheckOutAuto] = useState(checkOut !== "");
+  const checkOutMode = bookingEndDateMode(category, isRoundTrip);
+  const checkOutLabel = bookingEndDateLabel(category, isRoundTrip);
   useEffect(() => {
-    const needsCheckOut = category === "hotel" || (category === "transport" && isRoundTrip);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- keep check-out valid when check-in/category change; user can still edit it
-    if (checkOut && checkOut < checkIn) setCheckOut(needsCheckOut ? addOneDay(checkIn) : "");
-    else if (needsCheckOut && !checkOut) setCheckOut(addOneDay(checkIn));
+    /* eslint-disable react-hooks/set-state-in-effect -- keep check-out consistent with the category's date semantics when check-in/category change; user can still edit it */
+    if (checkOutMode === "none") {
+      if (checkOut) setCheckOut("");
+    } else if (checkOut && (checkOut < checkIn || (category === "hotel" && checkOut === checkIn))) {
+      setCheckOut(checkOutMode === "required" ? addOneDay(checkIn) : "");
+      setCheckOutAuto(true);
+    } else if (checkOutMode === "required" && !checkOut) {
+      setCheckOut(addOneDay(checkIn));
+      setCheckOutAuto(true);
+    } else if (checkOutMode === "optional" && checkOutAuto && checkOut) {
+      setCheckOut("");
+    }
+    /* eslint-enable react-hooks/set-state-in-effect */
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [checkIn, category, isRoundTrip]);
+  }, [checkIn, checkOutMode]);
 
   function handleSave() {
     if (!title.trim()) return setError("יש להזין שם להזמנה");
-    if (!checkIn) return setError("יש לבחור תאריך");
-    // חובה למלון (לא ל"לא חובה" הכללי): בלי checkOut ההזמנה לא נספרת ככיסוי
-    // אף לילה בלוח "מלונות" בדף הבית — בדיוק הבאג שגרם ל"צריך להיכנס יום
-    // יום ולהזמין כל יום בנפרד" שדווח, למרות שתאריך-טווח כבר נתמך.
-    if (category === "hotel" && !checkOut) return setError("יש לבחור עד איזה תאריך המלון מוזמן");
-    if (category === "transport" && isRoundTrip && !checkOut) return setError("יש לבחור תאריך חזרה להזמנה הלוך-חזור");
-    if (checkOut && checkOut < checkIn) return setError("תאריך העזיבה חייב להיות אחרי תאריך ההגעה");
+    // כללי התאריכים לפי קטגוריה — משותפים עם טופס העריכה (bookings-data.ts).
+    // מלון בלי checkOut לא נספר ככיסוי אף לילה בלוח "מלונות" בדף הבית.
+    const datesError = bookingDatesError(category, isRoundTrip, checkIn, checkOut);
+    if (datesError) return setError(datesError);
+    // נשמר רק כשהקטגוריה משתמשת בו — הגנה כפולה מעבר לניקוי ב-effect.
+    const savedCheckOut = bookingCheckOutToSave(category, isRoundTrip, checkOut);
     setError(null);
     const booking = createBooking({
       category,
@@ -109,7 +135,7 @@ function NewBookingForm() {
       confirmationNumber: confirmationNumber.trim() || "—",
       status: "confirmed",
       checkIn,
-      checkOut: checkOut || undefined,
+      checkOut: savedCheckOut,
       address: address.trim() || undefined,
       guests: guests ? Number(guests) : undefined,
       totalPrice: category !== "hotel" && totalPrice.trim() ? totalPrice.trim() : undefined,
@@ -146,15 +172,26 @@ function NewBookingForm() {
 
       <div style={{ display: "flex", gap: SPACE.sm }}>
         <div style={{ flex: 1 }}>
-          <Field label="תאריך הגעה">
+          <Field label={BOOKING_START_DATE_LABEL[category]}>
             <input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} style={inputStyle} />
           </Field>
         </div>
-        <div style={{ flex: 1 }}>
-          <Field label={category === "hotel" ? "עד תאריך (מכסה את כל הלילות שביניהם)" : category === "transport" && isRoundTrip ? "תאריך החזרה" : "תאריך עזיבה (לא חובה)"}>
-            <input type="date" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} style={inputStyle} />
-          </Field>
-        </div>
+        {checkOutLabel ? (
+          <div style={{ flex: 1 }}>
+            <Field label={checkOutLabel}>
+              <input
+                type="date"
+                value={checkOut}
+                min={checkIn || undefined}
+                onChange={(e) => {
+                  setCheckOut(e.target.value);
+                  setCheckOutAuto(false);
+                }}
+                style={inputStyle}
+              />
+            </Field>
+          </div>
+        ) : null}
       </div>
 
       {category === "transport" ? (

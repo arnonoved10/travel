@@ -123,6 +123,9 @@ export default function MorePreviewScreen() {
 // ו-wallet/page.tsx לפני איחודו) — מקבל את ה-store המשותף (useWalletStore,
 // שנוצר פעם אחת ברמת דף-העטיפה currencies/page.tsx) כ-prop, כדי שגם הטוסט
 // וגם ההיקף-לכל-טיול יהיו תמיד זהים לשאר מסכי הארנק, לא מסונכרנים-ידנית.
+const moveHitStyle: React.CSSProperties = { width: "32px", height: "32px", padding: 0, background: "none", border: "none", display: "flex", justifyContent: "center" };
+const moveArrowStyle: React.CSSProperties = { width: "24px", height: "20px", borderRadius: "5px", background: "rgba(255,255,255,0.06)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "11px" };
+
 export function CurrenciesSection({ onBack, store }: { onBack: () => void; store: WalletStore }) {
   const { balances, baseCurrency, setBaseCurrency, manualCountryCode, setManualCountryCode, setGeoCountryCode, showToast, adjustBalance, moveBalance, removeBalanceCurrency } = store;
   const [addOpen, setAddOpen] = useState(false);
@@ -205,12 +208,15 @@ export function CurrenciesSection({ onBack, store }: { onBack: () => void; store
                 </div>
                 <div style={{ fontSize: "11px", color: COLOR.textSecondary }}>יתרה: {formatMoney(b.balance, b.code)}</div>
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                <button type="button" disabled={i === 0} aria-label="הזזה למעלה" onClick={() => moveBalance(i, -1)} style={{ width: "24px", height: "20px", borderRadius: "5px", background: "rgba(255,255,255,0.06)", border: "none", color: i === 0 ? COLOR.textMuted : "#fff", cursor: i === 0 ? "default" : "pointer", fontSize: "11px" }}>
-                  ▲
+              {/* אזורי-לחיצה שקופים 32x32 סביב החצים הנראים (24x20, אותו מראה ואותו
+                  רווח 2px ביניהם) — margin שלילי מבטל את הגודל הנוסף בפריסה,
+                  והתוספת נכנסת לריפוד של הכרטיס (13px). */}
+              <div style={{ display: "flex", flexDirection: "column", gap: "2px", margin: "-12px -4px" }}>
+                <button type="button" disabled={i === 0} aria-label="הזזה למעלה" onClick={() => moveBalance(i, -1)} style={{ ...moveHitStyle, alignItems: "flex-end", cursor: i === 0 ? "default" : "pointer" }}>
+                  <span aria-hidden style={{ ...moveArrowStyle, color: i === 0 ? COLOR.textMuted : "#fff" }}>▲</span>
                 </button>
-                <button type="button" disabled={i === balances.length - 1} aria-label="הזזה למטה" onClick={() => moveBalance(i, 1)} style={{ width: "24px", height: "20px", borderRadius: "5px", background: "rgba(255,255,255,0.06)", border: "none", color: i === balances.length - 1 ? COLOR.textMuted : "#fff", cursor: i === balances.length - 1 ? "default" : "pointer", fontSize: "11px" }}>
-                  ▼
+                <button type="button" disabled={i === balances.length - 1} aria-label="הזזה למטה" onClick={() => moveBalance(i, 1)} style={{ ...moveHitStyle, alignItems: "flex-start", cursor: i === balances.length - 1 ? "default" : "pointer" }}>
+                  <span aria-hidden style={{ ...moveArrowStyle, color: i === balances.length - 1 ? COLOR.textMuted : "#fff" }}>▼</span>
                 </button>
               </div>
               <button type="button" onClick={() => setLocal(b.code)} style={{ padding: "6px 8px", borderRadius: "8px", background: "rgba(138,90,223,0.14)", border: `1px solid ${COLOR.purple}40`, color: "#c9b3ff", fontSize: "10px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
@@ -756,7 +762,7 @@ export function HelpSection({ onBack, showToast }: { onBack: () => void; showToa
       <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
         {FAQ.map((item, i) => (
           <Card key={i}>
-            <button type="button" onClick={() => setOpenIndex(openIndex === i ? null : i)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "start" }}>
+            <button type="button" onClick={() => setOpenIndex(openIndex === i ? null : i)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", background: "none", border: "none", padding: "8px 0", margin: "-8px 0", cursor: "pointer", textAlign: "start" }}>
               <span style={{ fontSize: "13px", fontWeight: 700, color: "#fff" }}>{item.q}</span>
               <span style={{ color: COLOR.textSecondary, fontSize: "14px", flexShrink: 0, marginInlineStart: "8px" }}>{openIndex === i ? "−" : "+"}</span>
             </button>

@@ -4,7 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ScreenShell, ScreenHeader, PillTabs, Field, PrimaryButton, inputStyle, textareaStyle, COLOR, SPACE } from "../../../design-system";
 import { CurrencyPickerButton } from "../../../pickers";
-import { today, defaultCurrencyPriority, type PaymentMethod } from "../../../wallet-data";
+import { today, defaultCurrencyPriority, type PaymentMethod, parseAmountInput } from "../../../wallet-data";
 import { useWalletStore } from "../../../wallet-store";
 
 const METHOD_TABS: { key: PaymentMethod; label: string }[] = [
@@ -78,12 +78,12 @@ function NewDepositForm() {
 
   function handleSave() {
     if (!title.trim()) return setError("יש להזין שם לפיקדון (למשל: פיקדון מלון)");
-    if (!(Number(amount) > 0)) return setError("יש להזין סכום גדול מ-0");
+    if (!(parseAmountInput(amount) > 0)) return setError("יש להזין סכום גדול מ-0");
     setError(null);
     const patch = {
       title: title.trim(),
       currency,
-      amount: Number(amount),
+      amount: parseAmountInput(amount),
       paymentMethod: method,
       cardId: selectedCardId,
       bookingId: editing?.bookingId ?? bookingId,
@@ -129,7 +129,7 @@ function NewDepositForm() {
             priorityCodes={defaultCurrencyPriority(store.localCurrency.currencyCode)}
           />
         </div>
-        <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()} placeholder="0" style={{ ...inputStyle, flex: 1, minWidth: 0, textAlign: "left", fontSize: "20px", fontWeight: 700 }} />
+        <input type="text" inputMode="decimal" aria-label="סכום" aria-invalid={error === "יש להזין סכום גדול מ-0" ? true : undefined} aria-describedby={error === "יש להזין סכום גדול מ-0" ? "deposit-error" : undefined} value={amount} onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()} placeholder="0" style={{ ...inputStyle, flex: 1, minWidth: 0, textAlign: "left", fontSize: "20px", fontWeight: 700 }} />
       </div>
 
       {method === "credit" ? (
@@ -170,7 +170,7 @@ function NewDepositForm() {
       ) : null}
 
       <Field label="עבור מה (למשל: פיקדון מלון בבנגקוק)">
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="פיקדון מלון / פיקדון רכב שכור" style={inputStyle} />
+        <input value={title} aria-invalid={error === "יש להזין שם לפיקדון (למשל: פיקדון מלון)" ? true : undefined} aria-describedby={error === "יש להזין שם לפיקדון (למשל: פיקדון מלון)" ? "deposit-error" : undefined} onChange={(e) => setTitle(e.target.value)} placeholder="פיקדון מלון / פיקדון רכב שכור" style={inputStyle} />
       </Field>
 
       <div style={{ display: "flex", gap: SPACE.sm }}>
@@ -200,7 +200,7 @@ function NewDepositForm() {
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} style={textareaStyle} />
       </Field>
 
-      {error ? <div style={{ color: COLOR.danger, fontSize: "12.5px" }}>{error}</div> : null}
+      {error ? <div id="deposit-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>{error}</div> : null}
       <PrimaryButton onClick={handleSave}>{isEditMode ? "עדכון הפיקדון" : "רישום הפיקדון"}</PrimaryButton>
       {isEditMode ? (
         <button type="button" onClick={handleDelete} style={{ width: "100%", padding: "13px", borderRadius: "12px", background: "none", border: `1px solid ${COLOR.danger}55`, color: COLOR.danger, fontSize: "13.5px", fontWeight: 700, cursor: "pointer" }}>

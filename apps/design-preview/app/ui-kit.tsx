@@ -1,6 +1,7 @@
 "use client";
 
 import { COLOR } from "./shared";
+import { useFieldAssociation } from "./field-a11y";
 
 /** רכיבי-UI כלליים (חלונית תחתונה, שדה-טופס, כפתור-פעולה ברשימה, בוררת-
  * פילים) — משותפים לארנק ולמסך "עוד", כדי ששני המסכים ייראו אחידים בלי
@@ -13,10 +14,11 @@ export function inputStyle(): React.CSSProperties {
   return { width: "100%", padding: "10px 12px", borderRadius: "10px", background: "#0e1930", border: `1px solid ${COLOR.cardBorder}`, color: "#fff", fontSize: "14px", fontFamily: "inherit" };
 }
 export function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
+  const { labelProps, groupProps, content } = useFieldAssociation(children);
   return (
-    <div>
-      <span style={fieldLabelStyle()}>{label}</span>
-      {children}
+    <div {...groupProps}>
+      <label {...labelProps} style={fieldLabelStyle()}>{label}</label>
+      {content}
       {hint ? <div style={{ fontSize: "10.5px", color: COLOR.textMuted, marginTop: "4px" }}>{hint}</div> : null}
     </div>
   );

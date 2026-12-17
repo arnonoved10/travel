@@ -5,6 +5,7 @@ import { CountryPickerButton } from "../pickers";
 import { DateRangePicker } from "../date-range-picker";
 import type { TripStop, StopStatus } from "../trip-content";
 import { geocodeQueryAction, nearbyPlacesAction, type NearbyPlace } from "../actions";
+import { useFieldAssociation } from "../field-a11y";
 
 /**
  * עריכת/הוספת תחנה במסלול הטיול — קודם לא הייתה שום דרך אמיתית לערוך,
@@ -63,6 +64,7 @@ export function StopEditSheet({
   const [status, setStatus] = useState<StopStatus>(initial?.status ?? "מאושר");
   const [attractionsText, setAttractionsText] = useState((initial?.attractions ?? []).join("\n"));
   const [restaurantsText, setRestaurantsText] = useState((initial?.restaurants ?? []).join("\n"));
+  const [note, setNote] = useState(initial?.note ?? "");
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -142,6 +144,7 @@ export function StopEditSheet({
       hotel: hotel.trim() || undefined,
       attractions: attractionsText.split("\n").map((s) => s.trim()).filter(Boolean),
       restaurants: restaurantsText.split("\n").map((s) => s.trim()).filter(Boolean),
+      note: note.trim() || undefined,
       lat: finalLat,
       lon: finalLon,
     });
@@ -231,6 +234,10 @@ export function StopEditSheet({
 
         <FieldLabel label="מסעדות (שורה לכל אחת, לא חובה)">
           <textarea value={restaurantsText} onChange={(e) => setRestaurantsText(e.target.value)} rows={2} style={{ ...fieldStyle, resize: "vertical" }} />
+        </FieldLabel>
+
+        <FieldLabel label="הערות על המקום (לא חובה)">
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} style={{ ...fieldStyle, resize: "vertical" }} />
         </FieldLabel>
 
         {city.trim() && countryCode ? (
@@ -364,10 +371,11 @@ export function StopEditSheet({
 }
 
 function FieldLabel({ label, children }: { label: string; children: React.ReactNode }) {
+  const { labelProps, groupProps, content } = useFieldAssociation(children);
   return (
-    <div>
-      <div style={{ fontSize: "11.5px", fontWeight: 600, color: COLORS.textMuted, marginBottom: "4px" }}>{label}</div>
-      {children}
+    <div {...groupProps}>
+      <label {...labelProps} style={{ display: "block", fontSize: "11.5px", fontWeight: 600, color: COLORS.textMuted, marginBottom: "4px" }}>{label}</label>
+      {content}
     </div>
   );
 }

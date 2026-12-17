@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useSafeBack } from "../use-safe-back";
 import { useRef, useState } from "react";
 import { ScreenShell } from "../design-system";
 import { SettingsSection } from "../more/page";
@@ -9,7 +9,7 @@ import { ToastBar } from "../toast-bar";
 /** מסך הגדרות (חלק ממסכים 27/28) — עטיפה סביב SettingsSection הקיים
  * (מטבע-בסיס, יחידות-טמפרטורה, התראות אמיתיות, איפוס-נתוני-הדגמה). */
 export default function SettingsScreen() {
-  const router = useRouter();
+  const goBack = useSafeBack();
   const [toast, setToast] = useState<{ message: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   function showToast(message: string) {
@@ -19,7 +19,7 @@ export default function SettingsScreen() {
   }
   return (
     <ScreenShell>
-      <SettingsSection onBack={() => router.back()} showToast={showToast} />
+      <SettingsSection onBack={() => goBack()} showToast={showToast} />
       <ToastBar toast={toast} />
     </ScreenShell>
   );

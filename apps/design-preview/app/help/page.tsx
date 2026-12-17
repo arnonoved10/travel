@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useSafeBack } from "../use-safe-back";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { ScreenShell, Card, COLOR, SPACE } from "../design-system";
@@ -10,7 +10,7 @@ import { ToastBar } from "../toast-bar";
 /** מסך "עזרה ואודות" (38) — HelpSection + AboutSection הקיימים, מוצגים
  * ברצף באותו עמוד (השני בלי כותרת-משנה כפולה, ר' עריכה למטה). */
 export default function HelpScreen() {
-  const router = useRouter();
+  const goBack = useSafeBack();
   const [toast, setToast] = useState<{ message: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   function showToast(message: string) {
@@ -20,9 +20,9 @@ export default function HelpScreen() {
   }
   return (
     <ScreenShell>
-      <HelpSection onBack={() => router.back()} showToast={showToast} />
+      <HelpSection onBack={() => goBack()} showToast={showToast} />
       <div style={{ marginTop: SPACE.lg }}>
-        <AboutSection onBack={() => router.back()} />
+        <AboutSection onBack={() => goBack()} />
       </div>
       <Card style={{ display: "flex", justifyContent: "space-around", fontSize: "13px" }}>
         <Link href="/privacy" style={{ color: COLOR.primaryLight, fontWeight: 600 }}>מדיניות פרטיות</Link>

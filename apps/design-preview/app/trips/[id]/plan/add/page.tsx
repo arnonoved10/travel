@@ -3,7 +3,7 @@
 import { useEffect, useState, Suspense } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ScreenShell, ScreenHeader, Field, PrimaryButton, IconPill, inputStyle, textareaStyle, COLOR, SPACE, PinIcon, SuitcaseIcon, DocumentIcon } from "../../../../design-system";
-import { saveActivity, findActivity, loadStops, type TripActivity } from "../../../../trip-content";
+import { saveActivity, deleteActivity, findActivity, loadStops, type TripActivity } from "../../../../trip-content";
 import { nextId, today } from "../../../../wallet-data";
 import { geocodeQueryAction } from "../../../../actions";
 
@@ -20,7 +20,13 @@ function AddActivityForm() {
   const params = useParams<{ id: string }>();
   const search = useSearchParams();
   const editId = search.get("id");
-  const date = search.get("day") || today();
+  // תאריך ניתן-לעריכה: ברירת-המחדל היא היום שממנו הגענו (?day=), ובעריכה —
+  // התאריך השמור של הפעילות; שינוי מעביר את הפעילות ליום אחר.
+  const [date, setDate] = useState(() => search.get("day") || today());
+  const [originalDate, setOriginalDate] = useState<string | null>(null);
+  // הפעילות המקורית בעריכה — כדי לשמר שדות שאין להם שדה בטופס (למשל order,
+  // סדר-ביקור ידני מגרירה/מיטוב), ולא לבנות את האובייקט מחדש ולאבד אותם.
+  const [existingActivity, setExistingActivity] = useState<TripActivity | null>(null);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<TripActivity["category"]>("אתר");
   const [time, setTime] = useState("09:00");
@@ -46,10 +52,14 @@ function AddActivityForm() {
     setLocation(found.activity.location);
     setNotes(found.activity.notes);
     setExistingLatLon({ lat: found.activity.lat, lon: found.activity.lon });
+    setDate(found.date);
+    setOriginalDate(found.date);
+    setExistingActivity(found.activity);
   }, [editId, params.id]);
 
   async function handleSave() {
     if (!title.trim() || saving) return setError(title.trim() ? null : "יש להזין שם פעילות");
+    if (!date) return setError("יש לבחור תאריך");
     setError(null);
     setSaving(true);
     // מאתרים קואורדינטות אמיתיות למיקום (על בסיס העיר של התחנה שהיום הזה
@@ -63,7 +73,12 @@ function AddActivityForm() {
       lat = geo?.lat;
       lon = geo?.lon;
     }
-    saveActivity(params.id, date, { id: editId ?? nextId("act"), time, durationLabel: duration, title: title.trim(), category, location, notes, lat, lon });
+    // מעבר ליום אחר בעריכה: מסירים מהיום הקודם לפני השמירה ביום החדש.
+    if (editId && originalDate && originalDate !== date) deleteActivity(params.id, editId);
+    // order שייך לסדר של יום מסוים — במעבר ליום אחר הוא לא רלוונטי ולכן לא נשמר.
+    const base: Partial<TripActivity> = existingActivity ? { ...existingActivity } : {};
+    if (originalDate && originalDate !== date) delete base.order;
+    saveActivity(params.id, date, { ...base, id: editId ?? nextId("act"), time, durationLabel: duration, title: title.trim(), category, location, notes, lat, lon });
     router.back();
   }
 
@@ -82,7 +97,7 @@ function AddActivityForm() {
         </div>
       </div>
       <Field label="תאריך">
-        <input type="date" value={date} readOnly style={inputStyle} />
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={inputStyle} />
       </Field>
       <div style={{ display: "flex", gap: SPACE.sm }}>
         <Field label="שעת התחלה">

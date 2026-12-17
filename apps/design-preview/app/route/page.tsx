@@ -61,6 +61,11 @@ function ActionButton({ label, icon, onClick }: { label: string; icon: React.Rea
   );
 }
 
+// כפתורי-אייקון בכרטיס תחנה: מראה 26x26 כמו קודם, אזור-לחיצה שקוף 32x32
+// (margin שלילי 3px מבטל את התוספת בפריסה; עם gap 6px האזורים נוגעים ולא חופפים).
+const iconHitStyle: React.CSSProperties = { width: "32px", height: "32px", margin: "-3px", padding: 0, background: "none", border: "none", display: "flex", alignItems: "center", justifyContent: "center" };
+const iconFaceStyle: React.CSSProperties = { width: "26px", height: "26px", borderRadius: "8px", background: "rgba(255,255,255,0.06)", border: `1px solid ${COLOR.cardBorder}`, color: COLOR.textSecondary, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "12px", boxSizing: "border-box" };
+
 function fmtRange(startDate: string, endDate: string): string {
   const s = new Date(startDate);
   const e = new Date(endDate);
@@ -146,13 +151,21 @@ export default function RoutePreviewScreen() {
                 </Link>
                 <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
                   {stop.status ? <StatusChip label={stop.status} tone={STATUS_TONE[stop.status]} /> : null}
+                  {/* מסך "פרטי מקום" טוען את התחנה לפי id מאותו scope (currentScopeTripId) */}
+                  <Link
+                    href={`/map/place/${encodeURIComponent(stop.id)}`}
+                    aria-label={`פרטי ${stop.city}`}
+                    style={{ ...iconHitStyle, textDecoration: "none" }}
+                  >
+                    <span aria-hidden style={iconFaceStyle}>ⓘ</span>
+                  </Link>
                   <button
                     type="button"
                     aria-label={`עריכת ${stop.city}`}
                     onClick={() => setEditing({ mode: "edit", stop })}
-                    style={{ width: "26px", height: "26px", borderRadius: "8px", background: "rgba(255,255,255,0.06)", border: `1px solid ${COLOR.cardBorder}`, color: COLOR.textSecondary, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "12px" }}
+                    style={{ ...iconHitStyle, cursor: "pointer" }}
                   >
-                    ✎
+                    <span aria-hidden style={iconFaceStyle}>✎</span>
                   </button>
                 </div>
               </div>

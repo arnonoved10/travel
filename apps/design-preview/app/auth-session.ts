@@ -60,12 +60,29 @@ export function useCurrentUser(): CurrentUser | null {
 }
 
 /**
+ * מוחק את עותקי המסכים שה-service worker שמר לשימוש בלי אינטרנט — אחרי
+ * התנתקות, מי שיפתח את האפליקציה בלי רשת לא יקבל את מסכי המשתמש הקודם.
+ * נתוני המשתמש עצמם (localStorage/IndexedDB) לא נמחקים: כרגע הם קיימים רק
+ * במכשיר, ומחיקה הייתה מאבדת אותם לצמיתות.
+ */
+async function clearOfflinePageCache(): Promise<void> {
+  try {
+    if (typeof caches === "undefined") return;
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k.startsWith("design-preview-shell")).map((k) => caches.delete(k)));
+  } catch {
+    // מטמון לא זמין (דפדפן פרטי וכו') — אין מה לנקות.
+  }
+}
+
+/**
  * התנתקות. מחזיר הודעת שגיאה אם נכשלה, או null בהצלחה — כדי שכל כפתור
  * יוכל להציג את הכישלון בדרך שלו במקום לבלוע אותו.
  */
 export async function signOutCurrentUser(): Promise<string | null> {
   try {
     const { error } = await createSupabaseBrowserClient().auth.signOut();
+    if (!error) await clearOfflinePageCache();
     return error ? error.message : null;
   } catch (error) {
     return error instanceof Error ? error.message : "שגיאה לא צפויה בהתנתקות";

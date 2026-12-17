@@ -14,9 +14,13 @@ export function ServiceWorkerRegistration(): null {
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
 
+    // בביקור הראשון אין עדיין controller, וה-controllerchange שמגיע מיד
+    // הוא רק ה-SW הראשון שתופס שליטה — לא גרסה חדשה. רענון במצב הזה טען את
+    // הדף פעמיים ומחק את מה שהמשתמש התחיל להקליד.
+    const hadController = Boolean(navigator.serviceWorker.controller);
     let reloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (reloaded) return;
+      if (!hadController || reloaded) return;
       reloaded = true;
       window.location.reload();
     });

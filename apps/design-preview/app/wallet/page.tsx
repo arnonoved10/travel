@@ -41,6 +41,7 @@ import {
   today,
   defaultCurrencyPriority,
   categoryColor,
+  parseAmountInput,
 } from "../wallet-data";
 
 /**
@@ -301,7 +302,7 @@ export default function WalletPreviewScreen() {
                 </div>
               </div>
               <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "4px" }}>
-                <button type="button" onClick={() => openDialog({ type: "changeCountry" })} style={{ background: "none", border: "none", color: COLOR.textSecondary, fontSize: "11px", fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}>
+                <button type="button" onClick={() => openDialog({ type: "changeCountry" })} style={{ background: "none", border: "none", color: COLOR.textSecondary, fontSize: "11px", fontWeight: 700, cursor: "pointer", textDecoration: "underline", padding: "10px 6px", margin: "-9px 0" }}>
                   שינוי מדינה
                 </button>
                 {manualCountryCode ? (
@@ -949,7 +950,7 @@ function ExchangeRatesSection({ rates, localCurrency }: { rates: { status: "load
         <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
           <div style={{ display: "flex", gap: "6px", alignItems: "flex-end" }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()} style={{ width: "100%", padding: "9px 10px", borderRadius: "10px", background: "#0e1930", border: `1px solid ${COLOR.cardBorder}`, color: "#fff", fontSize: "14px" }} />
+              <input type="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()} style={{ width: "100%", padding: "9px 10px", borderRadius: "10px", background: "#0e1930", border: `1px solid ${COLOR.cardBorder}`, color: "#fff", fontSize: "14px" }} />
             </div>
             <div style={{ width: "108px", flexShrink: 0 }}>
               <CurrencyPickerButton selectedCode={from} onSelect={setFrom} testId="rates-calc-from" />
@@ -963,8 +964,8 @@ function ExchangeRatesSection({ rates, localCurrency }: { rates: { status: "load
           </div>
           <div style={{ fontSize: "17px", fontWeight: 800, color: COLOR.turquoise, direction: "ltr", textAlign: "right" }}>
             {(() => {
-              const res = convertPair(Number(amount) || 0, from, to);
-              return res != null ? `${Number(amount) || 0} ${from} = ${res.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${to}` : "אין שער זמין";
+              const res = convertPair(parseAmountInput(amount) || 0, from, to);
+              return res != null ? `${parseAmountInput(amount) || 0} ${from} = ${res.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${to}` : "אין שער זמין";
             })()}
           </div>
         </div>
@@ -981,6 +982,11 @@ function AddMoneyForm({ currency, balances, onClose, onSave }: { currency: strin
   const [source, setSource] = useState<MoneySource>("cash_from_home");
   const [date, setDate] = useState(today());
   const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  function submit() {
+    if (!(parseAmountInput(amount) > 0)) return setError("יש להזין סכום גדול מ-0");
+    onSave(ccy, parseAmountInput(amount), source, date, note);
+  }
   return (
     <Sheet title="הוספת כסף" onClose={onClose}>
       <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
@@ -988,7 +994,7 @@ function AddMoneyForm({ currency, balances, onClose, onSave }: { currency: strin
           <CurrencyPickerButton selectedCode={ccy} onSelect={setCcy} options={balances.map((b) => b.code)} testId="add-money-ccy" />
         </Field>
         <Field label="סכום">
-          <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()} style={inputStyle()} />
+          <input type="text" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setError(null); }} onFocus={(e) => e.target.select()} aria-invalid={error ? true : undefined} aria-describedby={error ? "add-money-sheet-error" : undefined} style={error ? { ...inputStyle(), borderColor: COLOR.danger } : inputStyle()} />
         </Field>
         <Field label="מקור הכסף">
           <PillSelect options={["cash_from_home", "atm_withdrawal", "refund", "extra_income", "transfer", "other"] as const} value={source} onChange={setSource} labels={MONEY_SOURCE_LABEL} />
@@ -999,7 +1005,12 @@ function AddMoneyForm({ currency, balances, onClose, onSave }: { currency: strin
         <Field label="הערה (לא חובה)">
           <input value={note} onChange={(e) => setNote(e.target.value)} style={inputStyle()} />
         </Field>
-        <button type="button" disabled={!amount} onClick={() => onSave(ccy, Number(amount), source, date, note)} style={{ padding: "13px", borderRadius: "12px", background: amount ? COLOR.purple : "rgba(255,255,255,0.08)", border: "none", color: amount ? "#fff" : COLOR.textMuted, fontSize: "14.5px", fontWeight: 800, cursor: amount ? "pointer" : "default" }}>
+        {error ? (
+          <div id="add-money-sheet-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>
+            {error}
+          </div>
+        ) : null}
+        <button type="button" onClick={submit} style={{ padding: "13px", borderRadius: "12px", background: amount ? COLOR.purple : "rgba(255,255,255,0.08)", border: "none", color: amount ? "#fff" : COLOR.textMuted, fontSize: "14.5px", fontWeight: 800, cursor: amount ? "pointer" : "default" }}>
           אישור והוספה
         </button>
       </div>
@@ -1010,18 +1021,30 @@ function AddMoneyForm({ currency, balances, onClose, onSave }: { currency: strin
 function ReduceMoneyForm({ currency, balance, onClose, onSave }: { currency: string; balance: number; onClose: () => void; onSave: (currency: string, amount: number, note: string) => void }) {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const meta = currencyMeta(currency);
+  function submit() {
+    const n = parseAmountInput(amount);
+    if (!(n > 0)) return setError("יש להזין סכום גדול מ-0");
+    if (n > balance) return setError("הסכום גדול מהיתרה הזמינה");
+    onSave(currency, n, note);
+  }
   return (
     <Sheet title={`הפחתת כסף — ${meta.name}`} onClose={onClose}>
       <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
         <div style={{ fontSize: "12px", color: COLOR.textSecondary }}>יתרה זמינה: {formatMoney(balance, currency)}</div>
         <Field label="סכום להפחתה">
-          <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()} style={inputStyle()} />
+          <input type="text" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setError(null); }} onFocus={(e) => e.target.select()} aria-invalid={error ? true : undefined} aria-describedby={error ? "reduce-money-error" : undefined} style={error ? { ...inputStyle(), borderColor: COLOR.danger } : inputStyle()} />
         </Field>
         <Field label="סיבה (לא חובה)">
           <input value={note} onChange={(e) => setNote(e.target.value)} style={inputStyle()} />
         </Field>
-        <button type="button" disabled={!amount} onClick={() => onSave(currency, Number(amount), note)} style={{ padding: "13px", borderRadius: "12px", background: amount ? COLOR.danger : "rgba(255,255,255,0.08)", border: "none", color: "#fff", fontSize: "14.5px", fontWeight: 800, cursor: amount ? "pointer" : "default" }}>
+        {error ? (
+          <div id="reduce-money-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>
+            {error}
+          </div>
+        ) : null}
+        <button type="button" onClick={submit} style={{ padding: "13px", borderRadius: "12px", background: amount ? COLOR.danger : "rgba(255,255,255,0.08)", border: "none", color: "#fff", fontSize: "14.5px", fontWeight: 800, cursor: amount ? "pointer" : "default" }}>
           אישור הפחתה
         </button>
       </div>
@@ -1060,7 +1083,16 @@ function ConvertForm({
     if (!f || !t) return null;
     return f / t;
   })();
-  const canSave = toCcy != null && Number(fromAmount) > 0 && Number(toAmount) > 0 && Number(fromAmount) <= fromBalance;
+  const canSave = toCcy != null && parseAmountInput(fromAmount) > 0 && parseAmountInput(toAmount) > 0 && parseAmountInput(fromAmount) <= fromBalance;
+  const [error, setError] = useState<{ field: "to" | "from" | "toAmount" | "fee"; message: string } | null>(null);
+  function submit() {
+    if (!toCcy) return setError({ field: "to", message: "יש לבחור מטבע יעד" });
+    if (!(parseAmountInput(fromAmount) > 0)) return setError({ field: "from", message: "יש להזין סכום שנמסר גדול מ-0" });
+    if (parseAmountInput(fromAmount) > fromBalance) return setError({ field: "from", message: "היתרה במטבע המקור אינה מספיקה" });
+    if (!(parseAmountInput(toAmount) > 0)) return setError({ field: "toAmount", message: "יש להזין את הסכום שהתקבל בפועל" });
+    if (fee.trim() !== "" && !(parseAmountInput(fee) >= 0)) return setError({ field: "fee", message: "העמלה חייבת להיות מספר 0 ומעלה (או להשאיר ריק)" });
+    onSave(fromCcy, parseAmountInput(fromAmount), toCcy, parseAmountInput(toAmount), parseAmountInput(fee) || 0, location, dateTime);
+  }
 
   function swap() {
     if (!toCcy) return;
@@ -1084,7 +1116,7 @@ function ConvertForm({
           </button>
           <div style={{ flex: 1 }}>
             <Field label="אל מדינה / מטבע יעד">
-              <CurrencyPickerButton selectedCode={toCcy} onSelect={setToCcy} placeholder="בחירת מטבע יעד" testId="convert-to-ccy" />
+              <CurrencyPickerButton selectedCode={toCcy} onSelect={(c) => { setToCcy(c); setError(null); }} placeholder="בחירת מטבע יעד" testId="convert-to-ccy" />
             </Field>
           </div>
         </div>
@@ -1102,25 +1134,25 @@ function ConvertForm({
         <div style={{ display: "flex", gap: "8px" }}>
           <div style={{ flex: 1 }}>
             <Field label="סכום שנמסר">
-              <input data-testid="convert-from-amount" type="number" value={fromAmount} onChange={(e) => setFromAmount(e.target.value)} onFocus={(e) => e.target.select()} style={inputStyle()} />
+              <input data-testid="convert-from-amount" type="text" inputMode="decimal" value={fromAmount} onChange={(e) => { setFromAmount(e.target.value); setError(null); }} onFocus={(e) => e.target.select()} aria-invalid={error?.field === "from" ? true : undefined} aria-describedby={error?.field === "from" ? "convert-sheet-error" : undefined} style={error?.field === "from" ? { ...inputStyle(), borderColor: COLOR.danger } : inputStyle()} />
             </Field>
           </div>
           <div style={{ flex: 1 }}>
             <Field label="סכום שהתקבל בפועל" hint="הזינו את הסכום שקיבלתם בפועל — לא שער האינטרנט">
-              <input data-testid="convert-to-amount" type="number" value={toAmount} onChange={(e) => setToAmount(e.target.value)} onFocus={(e) => e.target.select()} style={inputStyle()} />
+              <input data-testid="convert-to-amount" type="text" inputMode="decimal" value={toAmount} onChange={(e) => { setToAmount(e.target.value); setError(null); }} onFocus={(e) => e.target.select()} aria-invalid={error?.field === "toAmount" ? true : undefined} aria-describedby={error?.field === "toAmount" ? "convert-sheet-error" : undefined} style={error?.field === "toAmount" ? { ...inputStyle(), borderColor: COLOR.danger } : inputStyle()} />
             </Field>
           </div>
         </div>
         {marketInfo != null ? (
           <div style={{ fontSize: "11.5px", color: COLOR.textSecondary, background: "rgba(255,255,255,0.04)", borderRadius: "8px", padding: "8px" }}>
             שער-מידע להשוואה בלבד: 1 {fromCcy} ≈ {marketInfo.toFixed(4)} {toCcy}
-            {Number(fromAmount) > 0 && Number(toAmount) > 0 ? (
-              <div style={{ marginTop: "3px", color: "#fff", fontWeight: 700 }}>השער שביצעתם בפועל: 1 {fromCcy} = {(Number(toAmount) / Number(fromAmount)).toFixed(4)} {toCcy}</div>
+            {parseAmountInput(fromAmount) > 0 && parseAmountInput(toAmount) > 0 ? (
+              <div style={{ marginTop: "3px", color: "#fff", fontWeight: 700 }}>השער שביצעתם בפועל: 1 {fromCcy} = {(parseAmountInput(toAmount) / parseAmountInput(fromAmount)).toFixed(4)} {toCcy}</div>
             ) : null}
           </div>
         ) : null}
         <Field label="עמלה (לא חובה)">
-          <input type="number" value={fee} onChange={(e) => setFee(e.target.value)} onFocus={(e) => e.target.select()} style={inputStyle()} />
+          <input type="text" inputMode="decimal" value={fee} onChange={(e) => { setFee(e.target.value); setError(null); }} onFocus={(e) => e.target.select()} aria-invalid={error?.field === "fee" ? true : undefined} aria-describedby={error?.field === "fee" ? "convert-sheet-error" : undefined} style={error?.field === "fee" ? { ...inputStyle(), borderColor: COLOR.danger } : inputStyle()} />
         </Field>
         <Field label="מקום ההמרה (לא חובה)">
           <input value={location} onChange={(e) => setLocation(e.target.value)} style={inputStyle()} />
@@ -1128,8 +1160,13 @@ function ConvertForm({
         <Field label="תאריך ושעה">
           <input type="datetime-local" value={dateTime} onChange={(e) => setDateTime(e.target.value)} style={inputStyle()} />
         </Field>
-        {Number(fromAmount) > fromBalance ? <div style={{ fontSize: "12px", color: COLOR.danger, fontWeight: 700 }}>היתרה במטבע המקור אינה מספיקה</div> : null}
-        <button type="button" disabled={!canSave} onClick={() => canSave && onSave(fromCcy, Number(fromAmount), toCcy!, Number(toAmount), Number(fee) || 0, location, dateTime)} style={{ padding: "13px", borderRadius: "12px", background: canSave ? COLOR.purple : "rgba(255,255,255,0.08)", border: "none", color: canSave ? "#fff" : COLOR.textMuted, fontSize: "14.5px", fontWeight: 800, cursor: canSave ? "pointer" : "default" }}>
+        {parseAmountInput(fromAmount) > fromBalance && error?.message !== "היתרה במטבע המקור אינה מספיקה" ? <div style={{ fontSize: "12px", color: COLOR.danger, fontWeight: 700 }}>היתרה במטבע המקור אינה מספיקה</div> : null}
+        {error ? (
+          <div id="convert-sheet-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>
+            {error.message}
+          </div>
+        ) : null}
+        <button type="button" onClick={submit} style={{ padding: "13px", borderRadius: "12px", background: canSave ? COLOR.purple : "rgba(255,255,255,0.08)", border: "none", color: canSave ? "#fff" : COLOR.textMuted, fontSize: "14.5px", fontWeight: 800, cursor: canSave ? "pointer" : "default" }}>
           ביצוע ההמרה
         </button>
       </div>
@@ -1196,6 +1233,13 @@ function AddCardForm({ initial, onClose, onSave }: { initial: CreditCardInfo | n
   const [color, setColor] = useState(initial?.color ?? CARD_COLORS[0]!);
   const [isPrimary, setIsPrimary] = useState(initial?.isPrimary ?? false);
   const canSave = nickname.trim().length > 0 && /^\d{4}$/.test(last4);
+  const [error, setError] = useState<{ field: "nickname" | "last4" | "feePercent"; message: string } | null>(null);
+  function submit() {
+    if (!nickname.trim()) return setError({ field: "nickname", message: "יש להזין כינוי לכרטיס" });
+    if (!/^\d{4}$/.test(last4)) return setError({ field: "last4", message: "יש להזין בדיוק 4 ספרות אחרונות של הכרטיס" });
+    if (feePercent && !(parseAmountInput(feePercent) >= 0)) return setError({ field: "feePercent", message: "עמלת ההמרה חייבת להיות מספר 0 ומעלה (או להשאיר ריק)" });
+    onSave({ nickname, issuer, last4, currency, feePercent: feePercent ? parseAmountInput(feePercent) : undefined, color, isPrimary });
+  }
 
   return (
     <Sheet title={initial ? "עריכת כרטיס אשראי" : "הוספת כרטיס אשראי"} onClose={onClose}>
@@ -1204,13 +1248,13 @@ function AddCardForm({ initial, onClose, onSave }: { initial: CreditCardInfo | n
           לעולם לא נשמרים מספר כרטיס מלא, תוקף או קוד אבטחה — רק 4 הספרות האחרונות.
         </div>
         <Field label="שם/כינוי הכרטיס">
-          <input value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="לדוגמה: ויזה הנסיעות" style={inputStyle()} />
+          <input value={nickname} onChange={(e) => { setNickname(e.target.value); setError(null); }} placeholder="לדוגמה: ויזה הנסיעות" aria-invalid={error?.field === "nickname" ? true : undefined} aria-describedby={error?.field === "nickname" ? "card-sheet-error" : undefined} style={error?.field === "nickname" ? { ...inputStyle(), borderColor: COLOR.danger } : inputStyle()} />
         </Field>
         <Field label="חברה מנפיקה">
           <input value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="לדוגמה: ויזה כאל" style={inputStyle()} />
         </Field>
         <Field label="4 ספרות אחרונות בלבד">
-          <input value={last4} onChange={(e) => setLast4(e.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" style={inputStyle()} />
+          <input value={last4} onChange={(e) => { setLast4(e.target.value.replace(/\D/g, "").slice(0, 4)); setError(null); }} inputMode="numeric" aria-invalid={error?.field === "last4" ? true : undefined} aria-describedby={error?.field === "last4" ? "card-sheet-error" : undefined} style={error?.field === "last4" ? { ...inputStyle(), borderColor: COLOR.danger } : inputStyle()} />
         </Field>
         <div style={{ display: "flex", gap: "8px" }}>
           <div style={{ flex: 1 }}>
@@ -1220,7 +1264,7 @@ function AddCardForm({ initial, onClose, onSave }: { initial: CreditCardInfo | n
           </div>
           <div style={{ flex: 1 }}>
             <Field label="עמלת המרה % (אם ידוע)">
-              <input type="number" value={feePercent} onChange={(e) => setFeePercent(e.target.value)} onFocus={(e) => e.target.select()} style={inputStyle()} />
+              <input type="text" inputMode="decimal" value={feePercent} onChange={(e) => { setFeePercent(e.target.value); setError(null); }} onFocus={(e) => e.target.select()} aria-invalid={error?.field === "feePercent" ? true : undefined} aria-describedby={error?.field === "feePercent" ? "card-sheet-error" : undefined} style={error?.field === "feePercent" ? { ...inputStyle(), borderColor: COLOR.danger } : inputStyle()} />
             </Field>
           </div>
         </div>
@@ -1235,10 +1279,14 @@ function AddCardForm({ initial, onClose, onSave }: { initial: CreditCardInfo | n
           <span style={{ width: "18px", height: "18px", borderRadius: "5px", border: `1.5px solid ${COLOR.purple}`, background: isPrimary ? COLOR.purple : "transparent", flexShrink: 0 }} />
           <span style={{ fontSize: "12.5px", color: "#fff" }}>קבע ככרטיס ראשי</span>
         </button>
+        {error ? (
+          <div id="card-sheet-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>
+            {error.message}
+          </div>
+        ) : null}
         <button
           type="button"
-          disabled={!canSave}
-          onClick={() => onSave({ nickname, issuer, last4, currency, feePercent: feePercent ? Number(feePercent) : undefined, color, isPrimary })}
+          onClick={submit}
           style={{ padding: "13px", borderRadius: "12px", background: canSave ? COLOR.purple : "rgba(255,255,255,0.08)", border: "none", color: canSave ? "#fff" : COLOR.textMuted, fontSize: "14.5px", fontWeight: 800, cursor: canSave ? "pointer" : "default" }}
         >
           שמירת הכרטיס

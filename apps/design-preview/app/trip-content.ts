@@ -48,6 +48,8 @@ export interface TripStop {
   restaurants?: string[];
   lat?: number;
   lon?: number;
+  /** הערה חופשית של המשתמש על התחנה (מוצגת ונערכת במסך "פרטי מקום" ובעריכת תחנה). */
+  note?: string;
 }
 
 const SK_STOPS = "design-preview-trip-stops-v1";

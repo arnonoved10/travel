@@ -51,6 +51,8 @@ export interface DemoWeatherResult {
   sunrise: string | null;
   sunset: string | null;
   hourly: DemoWeatherHour[];
+  /** אזור-זמן IANA של הנקודה (Open-Meteo, timezone=auto). אופציונלי לתאימות לאחור. */
+  timezone?: string | null;
   provider: string;
 }
 

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ScreenShell, ScreenHeader, Card, Field, PrimaryButton, COLOR, SPACE, inputStyle } from "../../../design-system";
 import { CurrencyPickerButton } from "../../../pickers";
-import { today, nowTime, defaultCurrencyPriority, allCategories, categoryColor, nextId, type PaymentMethod } from "../../../wallet-data";
+import { today, nowTime, defaultCurrencyPriority, allCategories, categoryColor, nextId, type PaymentMethod, parseAmountInput } from "../../../wallet-data";
 import { useWalletStore } from "../../../wallet-store";
 import { ME_ID } from "../../../split-logic";
 import { SplitFields, emptySplitState, splitFieldsForSave, type SplitFormState } from "../split-fields";
@@ -26,8 +26,8 @@ interface BatchRow {
 }
 
 function rowTotal(row: BatchRow): number {
-  const tipValue = row.tip && Number(row.tip) > 0 ? Number(row.tip) : 0;
-  return row.tipMode === "separate" ? Number(row.amount) + tipValue : Number(row.amount);
+  const tipValue = row.tip && parseAmountInput(row.tip) > 0 ? parseAmountInput(row.tip) : 0;
+  return row.tipMode === "separate" ? parseAmountInput(row.amount) + tipValue : parseAmountInput(row.amount);
 }
 
 /** הוספת כמה הוצאות בבת-אחת — לפי בקשה מפורשת: "יצאתי לבלות והייתי
@@ -74,21 +74,21 @@ export default function BatchExpenseScreen() {
   if (!store.hydrated) return null;
 
   function handleSaveAll() {
-    const valid = rows.filter((r) => r.title.trim() && Number(r.amount) > 0);
+    const valid = rows.filter((r) => r.title.trim() && parseAmountInput(r.amount) > 0);
     if (valid.length === 0) return setError("יש להזין לפחות הוצאה אחת עם שם וסכום");
     // ולידציה של כל השורות לפני שמירה כלשהי — כדי ששגיאה בשורה אחת לא
     // תשאיר חלק מההוצאות שמורות וחלק לא.
     const prepared = [];
     for (const row of valid) {
       const label = `הוצאה ${rows.indexOf(row) + 1}`;
-      if (row.tipMode === "included" && row.tip && Number(row.tip) > Number(row.amount)) return setError(`${label}: הטיפ לא יכול להיות גדול מהסכום הכולל`);
+      if (row.tipMode === "included" && row.tip && parseAmountInput(row.tip) > parseAmountInput(row.amount)) return setError(`${label}: הטיפ לא יכול להיות גדול מהסכום הכולל`);
       const splitResult = splitFieldsForSave(row.split, rowTotal(row));
       if (!splitResult.ok) return setError(`${label}: ${splitResult.error}`);
       prepared.push({ row, splitFields: splitResult.fields });
     }
     setError(null);
     for (const { row, splitFields } of prepared) {
-      const tipValue = row.tip && Number(row.tip) > 0 ? Number(row.tip) : 0;
+      const tipValue = row.tip && parseAmountInput(row.tip) > 0 ? parseAmountInput(row.tip) : 0;
       const finalAmount = rowTotal(row);
       // שותף שילם → לא אמצעי-התשלום/הכרטיס שלי (כמו בטופס הבודד).
       const companionPaid = row.split.shared && row.split.paidBy !== ME_ID;
@@ -173,11 +173,11 @@ export default function BatchExpenseScreen() {
             <div style={{ width: "120px", flexShrink: 0 }}>
               <CurrencyPickerButton selectedCode={row.currency} onSelect={(code) => updateRow(row.key, { currency: code })} priorityCodes={defaultCurrencyPriority(store.localCurrency.currencyCode)} />
             </div>
-            <input type="number" value={row.amount} onChange={(e) => updateRow(row.key, { amount: e.target.value })} onFocus={(e) => e.target.select()} placeholder="סכום" style={{ ...inputStyle, flex: 1, textAlign: "left" }} />
+            <input type="text" inputMode="decimal" value={row.amount} onChange={(e) => updateRow(row.key, { amount: e.target.value })} onFocus={(e) => e.target.select()} placeholder="סכום" style={{ ...inputStyle, flex: 1, textAlign: "left" }} />
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: SPACE.sm }}>
-            <input type="number" value={row.tip} onChange={(e) => updateRow(row.key, { tip: e.target.value })} onFocus={(e) => e.target.select()} placeholder="טיפ (לא חובה)" style={{ ...inputStyle, flex: 1, textAlign: "left" }} />
+            <input type="text" inputMode="decimal" value={row.tip} onChange={(e) => updateRow(row.key, { tip: e.target.value })} onFocus={(e) => e.target.select()} placeholder="טיפ (לא חובה)" style={{ ...inputStyle, flex: 1, textAlign: "left" }} />
             <div style={{ display: "flex", borderRadius: "10px", overflow: "hidden", border: `1px solid ${COLOR.border}`, flexShrink: 0 }}>
               <button
                 type="button"
@@ -246,7 +246,7 @@ export default function BatchExpenseScreen() {
         + הוספת הוצאה נוספת
       </button>
 
-      {error ? <div style={{ color: COLOR.danger, fontSize: "12.5px" }}>{error}</div> : null}
+      {error ? <div role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>{error}</div> : null}
       <PrimaryButton onClick={handleSaveAll}>שמירת כל ההוצאות</PrimaryButton>
     </ScreenShell>
   );

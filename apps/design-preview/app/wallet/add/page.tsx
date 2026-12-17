@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ScreenShell, ScreenHeader, PrimaryButton, COLOR, SPACE, RADIUS } from "../../design-system";
 import { CurrencyPickerButton } from "../../pickers";
-import { MONEY_SOURCE_LABEL, formatMoney, today, type MoneySource } from "../../wallet-data";
+import { MONEY_SOURCE_LABEL, formatMoney, today, parseAmountInput, type MoneySource } from "../../wallet-data";
 import { useWalletStore } from "../../wallet-store";
 
 const QUICK_AMOUNTS = [500, 1000, 2000, 5000];
@@ -14,13 +14,18 @@ export default function AddMoneyScreen() {
   const router = useRouter();
   const store = useWalletStore();
   const [currency, setCurrency] = useState("ILS");
-  const [amount, setAmount] = useState(0);
+  // טקסט גולמי (לא type="number") — כדי ש-"1,5" לא ייבלע בשקט כ-0.
+  const [amountText, setAmountText] = useState("");
+  const parsedAmount = parseAmountInput(amountText);
+  const amount = Number.isFinite(parsedAmount) ? parsedAmount : 0;
   const [source, setSource] = useState<MoneySource>("cash_from_home");
+  const [error, setError] = useState<string | null>(null);
 
   if (!store.hydrated) return null;
 
   function handleSubmit() {
-    if (amount <= 0) return;
+    if (!(parsedAmount > 0)) return setError(amountText.trim() && !Number.isFinite(parsedAmount) ? "הסכום אינו מספר תקין" : "יש להזין סכום גדול מ-0");
+    setError(null);
     store.addMoney(currency, amount, source, today(), "");
     router.push("/wallet");
   }
@@ -32,12 +37,18 @@ export default function AddMoneyScreen() {
 
       <div style={{ textAlign: "center", padding: `${SPACE.xl}px 0` }}>
         <input
-          type="number"
+          type="text"
           inputMode="decimal"
-          value={amount || ""}
-          onChange={(e) => setAmount(Number(e.target.value) || 0)}
+          value={amountText}
+          onChange={(e) => {
+            setAmountText(e.target.value);
+            if (error) setError(null);
+          }}
           onFocus={(e) => e.target.select()}
           placeholder="0"
+          aria-label="סכום"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "add-money-error" : undefined}
           style={{
             width: "100%",
             textAlign: "center",
@@ -57,7 +68,10 @@ export default function AddMoneyScreen() {
           <button
             key={q}
             type="button"
-            onClick={() => setAmount((a) => a + q)}
+            onClick={() => {
+              setAmountText(String(Math.round((amount + q) * 100) / 100));
+              setError(null);
+            }}
             style={{ flex: 1, padding: "10px 0", borderRadius: `${RADIUS.pill}px`, background: COLOR.card, border: `1px solid ${COLOR.border}`, color: COLOR.textPrimary, fontSize: "13px", fontWeight: 700, cursor: "pointer" }}
           >
             {q.toLocaleString()}
@@ -77,7 +91,12 @@ export default function AddMoneyScreen() {
         </div>
       </div>
 
-      <PrimaryButton onClick={handleSubmit} disabled={amount <= 0}>
+      {error ? (
+        <div id="add-money-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>
+          {error}
+        </div>
+      ) : null}
+      <PrimaryButton onClick={handleSubmit}>
         הוספת כסף
       </PrimaryButton>
     </ScreenShell>

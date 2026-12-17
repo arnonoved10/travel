@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useSafeBack } from "../use-safe-back";
 import { LEGACY_COLOR as COLOR, LegacyBottomNav as BottomNav, LEGACY_NAV_HEIGHT as NAV_HEIGHT } from "../route/legacy-shared";
 import {
   loadStops,
@@ -188,6 +190,7 @@ type ViewMode = "trip" | "days" | "recommendations";
 
 export default function MapPreviewScreen() {
   const router = useRouter();
+  const goBack = useSafeBack();
   const [checked, setChecked] = useState(false);
   const [tripId, setTripId] = useState<string | null>(null);
   const [stops, setStops] = useState<TripStop[]>([]);
@@ -828,7 +831,7 @@ export default function MapPreviewScreen() {
   return (
     <div style={{ width: "100%", height: "100dvh", maxHeight: "100dvh", background: COLOR.pageBg, color: COLOR.textPrimary, fontFamily: "var(--font-assistant), sans-serif", direction: "rtl", display: "flex", flexDirection: "column", overflow: "hidden", paddingBottom: `${NAV_HEIGHT}px` }}>
       <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "8px 16px 4px", flexShrink: 0 }}>
-        <button type="button" onClick={() => router.back()} aria-label="חזרה" style={{ width: "32px", height: "32px", borderRadius: "50%", background: COLOR.cardBg, border: `1px solid ${COLOR.cardBorder}`, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0, fontSize: "16px" }}>
+        <button type="button" onClick={() => goBack()} aria-label="חזרה" style={{ width: "32px", height: "32px", borderRadius: "50%", background: COLOR.cardBg, border: `1px solid ${COLOR.cardBorder}`, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0, fontSize: "16px" }}>
           ‹
         </button>
         <h1 style={{ margin: 0, fontSize: "16px", fontWeight: 800, color: "#fff", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "center" }}>המפה שלי</h1>
@@ -1132,9 +1135,14 @@ export default function MapPreviewScreen() {
         <button
           type="button"
           onClick={() => setSheetExpanded((v) => !v)}
-          style={{ alignSelf: "center", width: "40px", height: "5px", borderRadius: "999px", background: "rgba(255,255,255,0.25)", border: "none", cursor: "pointer", marginBottom: "6px", flexShrink: 0 }}
+          // אזור-לחיצה שקוף 72x32 סביב הידית הנראית (40x5) — padding + margin שלילי
+          // שומרים על אותו מיקום ומראה בדיוק (marginBottom המקורי 6px = 15-9).
+          style={{ alignSelf: "center", padding: "12px 16px 15px", margin: "-12px 0 -9px", background: "none", border: "none", cursor: "pointer", flexShrink: 0, display: "flex" }}
           aria-label={sheetExpanded ? "כיווץ הרשימה" : "הרחבת הרשימה"}
-        />
+          aria-expanded={sheetExpanded}
+        >
+          <span aria-hidden style={{ display: "block", width: "40px", height: "5px", borderRadius: "999px", background: "rgba(255,255,255,0.25)" }} />
+        </button>
         {sheetExpanded ? (
           <div style={{ padding: "0 16px 10px", flex: 1, minHeight: 0, overflowY: "auto" }}>
             {stops.length === 0 ? (
@@ -1401,6 +1409,15 @@ function TripStopsList({ sortedStops, selectedId, onSelect, onEdit }: { sortedSt
                   {s.lat == null ? " · מאתר מיקום..." : ""}
                 </div>
               </div>
+              <Link
+                href={`/map/place/${encodeURIComponent(s.id)}`}
+                aria-label={`פרטי ${s.city}`}
+                onClick={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+                style={{ width: "32px", height: "32px", margin: "-4px", borderRadius: "8px", color: COLOR.textSecondary, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "14px", textDecoration: "none", flexShrink: 0 }}
+              >
+                ⓘ
+              </Link>
             </div>
           </div>
         );

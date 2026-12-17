@@ -3,7 +3,20 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ScreenShell, ScreenHeader, Card, Badge, DangerButton, PrimaryButton, SecondaryButton, Field, Money, CheckIcon, PillTabs, COLOR, SPACE, inputStyle } from "../../design-system";
-import { findBooking, updateBooking, deleteBooking, syncHotelExpense, FLIGHT_STATUS_LABEL, type Booking, type FlightStatus } from "../../bookings-data";
+import {
+  findBooking,
+  updateBooking,
+  deleteBooking,
+  syncHotelExpense,
+  FLIGHT_STATUS_LABEL,
+  BOOKING_START_DATE_LABEL,
+  bookingEndDateLabel,
+  bookingEditEndDateMode,
+  bookingDatesError,
+  bookingCheckOutToSave,
+  type Booking,
+  type FlightStatus,
+} from "../../bookings-data";
 import { formatMoney, defaultCurrencyPriority, type PaymentMethod } from "../../wallet-data";
 import { CurrencyPickerButton } from "../../pickers";
 import { useWalletStore } from "../../wallet-store";
@@ -202,14 +215,14 @@ function EditBookingSheet({ booking, onClose, onSave }: { booking: Booking; onCl
   const [departTime, setDepartTime] = useState(booking.departTime ?? "");
   const [flightStatus, setFlightStatus] = useState<FlightStatus>(booking.flightStatus ?? "on_time");
 
-  // אותה דרישה בדיוק כמו ביצירה חדשה: בלי checkOut, מלון לא נספר ככיסוי
-  // אף לילה, והזמנה הלוך-חזור בלי תאריך-חזרה לא באמת "הלוך-חזור".
-  const canSave =
-    title.trim().length > 0 &&
-    checkIn.length > 0 &&
-    !(booking.category === "hotel" && !checkOut) &&
-    !(booking.category === "transport" && isRoundTrip && !checkOut) &&
-    !(checkOut && checkOut < checkIn);
+  // אותם כללי-תאריכים בדיוק כמו ביצירה חדשה (bookings-data.ts): מלון —
+  // תאריך-סיום חובה; הסעה הלוך-חזור — תאריך-חזרה חובה; רכב — לא חובה;
+  // טיסה / הסעה בכיוון אחד / אטרקציה — אין תאריך-סיום (מוסתר ונמחק בשמירה).
+  // הזמנה ישנה שכבר יש לה תאריך-סיום שומרת אותו (מוצג כ"לא חובה") — ר' bookingEditEndDateMode.
+  const endDateMode = bookingEditEndDateMode(booking, isRoundTrip);
+  const endDateLabel = bookingEndDateLabel(booking.category, isRoundTrip, endDateMode);
+  const datesError = bookingDatesError(booking.category, isRoundTrip, checkIn, checkOut, endDateMode);
+  const canSave = title.trim().length > 0 && !datesError;
 
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
@@ -224,15 +237,17 @@ function EditBookingSheet({ booking, onClose, onSave }: { booking: Booking; onCl
         </Field>
         <div style={{ display: "flex", gap: SPACE.sm }}>
           <div style={{ flex: 1 }}>
-            <Field label="תאריך הגעה">
+            <Field label={BOOKING_START_DATE_LABEL[booking.category]}>
               <input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} style={inputStyle} />
             </Field>
           </div>
-          <div style={{ flex: 1 }}>
-            <Field label={booking.category === "hotel" ? "עד תאריך (מכסה את כל הלילות שביניהם)" : booking.category === "transport" && isRoundTrip ? "תאריך החזרה" : "תאריך עזיבה (לא חובה)"}>
-              <input type="date" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} style={inputStyle} />
-            </Field>
-          </div>
+          {endDateLabel ? (
+            <div style={{ flex: 1 }}>
+              <Field label={endDateLabel}>
+                <input type="date" value={checkOut} min={checkIn || undefined} onChange={(e) => setCheckOut(e.target.value)} style={inputStyle} />
+              </Field>
+            </div>
+          ) : null}
         </div>
         <Field label="מספר אורחים (לא חובה)">
           <input type="number" min={1} value={guests} onChange={(e) => setGuests(e.target.value)} style={inputStyle} />
@@ -314,6 +329,11 @@ function EditBookingSheet({ booking, onClose, onSave }: { booking: Booking; onCl
           </>
         ) : null}
 
+        {!title.trim() || datesError ? (
+          <div role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>
+            {!title.trim() ? "יש להזין כותרת להזמנה" : datesError}
+          </div>
+        ) : null}
         <PrimaryButton
           disabled={!canSave}
           onClick={() =>
@@ -322,7 +342,7 @@ function EditBookingSheet({ booking, onClose, onSave }: { booking: Booking; onCl
               title: title.trim(),
               address: address.trim() || undefined,
               checkIn,
-              checkOut: checkOut || undefined,
+              checkOut: bookingCheckOutToSave(booking.category, isRoundTrip, checkOut, endDateMode),
               guests: guests ? Number(guests) : undefined,
               totalPrice: booking.category !== "hotel" && totalPrice.trim() ? totalPrice.trim() : undefined,
               phone: phone.trim() || undefined,

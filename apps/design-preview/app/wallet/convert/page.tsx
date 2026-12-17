@@ -4,7 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ScreenShell, ScreenHeader, Card, Field, PrimaryButton, Money, COLOR, SPACE, inputStyle } from "../../design-system";
 import { CurrencyPickerButton } from "../../pickers";
-import { formatMoney, today, nowTime, defaultCurrencyPriority } from "../../wallet-data";
+import { formatMoney, today, nowTime, defaultCurrencyPriority, parseAmountInput } from "../../wallet-data";
 import { useWalletStore } from "../../wallet-store";
 
 export default function ConvertScreen() {
@@ -30,11 +30,17 @@ function ConvertForm() {
   const fromParam = searchParams.get("from");
   const [from, setFrom] = useState(fromParam ? fromParam.toUpperCase() : "USD");
   const [to, setTo] = useState("JPY");
-  const [fromAmount, setFromAmount] = useState(0);
-  const [toAmount, setToAmount] = useState(0);
+  // טקסט גולמי (לא type="number") — כדי ש-"1,5" לא ייבלע בשקט כ-0.
+  const [fromText, setFromText] = useState("");
+  const [toText, setToText] = useState("");
+  const fromAmount = parseAmountInput(fromText) || 0;
+  const toAmount = parseAmountInput(toText) || 0;
   const [date, setDate] = useState(today());
   const [time, setTime] = useState(nowTime());
   const [error, setError] = useState<string | null>(null);
+  // עמלה אופציונלית (ריק = 0) — כמו בחלונית ההמרה במסך /wallet; לא ערך קבוע.
+  const [feeText, setFeeText] = useState("");
+  const [feeError, setFeeError] = useState<string | null>(null);
   const prefilled = useRef(false);
   const toTouched = useRef(false);
   function selectTo(code: string) {
@@ -47,8 +53,9 @@ function ConvertForm() {
       prefilled.current = true;
       setFrom(editing.fromCurrency);
       setTo(editing.toCurrency);
-      setFromAmount(editing.fromAmount);
-      setToAmount(editing.toAmount);
+      setFromText(String(editing.fromAmount));
+      setToText(String(editing.toAmount));
+      setFeeText(editing.fee != null ? String(editing.fee) : "");
       const [d, t] = editing.dateTime.includes("T") ? editing.dateTime.split("T") : [editing.dateTime, nowTime()];
       setDate(d!);
       setTime((t ?? nowTime()).slice(0, 5));
@@ -66,7 +73,6 @@ function ConvertForm() {
   const rateUnavailable = !rateStillLoading && marketRate == null;
 
   const effectiveToAmount = toAmount > 0 ? toAmount : marketRate != null ? Math.round(fromAmount * marketRate * 100) / 100 : 0;
-  const fee = 12;
 
   if (!store.hydrated) return null;
   if (isEditMode && !editing) return null;
@@ -74,10 +80,14 @@ function ConvertForm() {
   const canSubmit = effectiveToAmount > 0 && fromAmount > 0;
 
   function handleSubmit() {
+    const fee = feeText.trim() === "" ? 0 : parseAmountInput(feeText);
+    if (!Number.isFinite(fee) || fee < 0) return setFeeError("העמלה חייבת להיות מספר 0 ומעלה (או להשאיר ריק)");
+    setFeeError(null);
+    if (toText.trim() !== "" && !Number.isFinite(parseAmountInput(toText))) return setError("הסכום שיתקבל אינו מספר תקין");
     if (!canSubmit) {
       if (rateStillLoading) return setError("שער ההמרה עדיין נטען — נסו שוב בעוד רגע");
       if (rateUnavailable) return setError(`אין שער חי זמין ל-${to} כרגע — יש להזין ידנית את הסכום שהתקבל בפועל בשדה "אל"`);
-      return setError("יש להזין סכום תקין שיתקבל");
+      return setError(fromAmount > 0 ? "יש להזין סכום תקין שיתקבל" : "יש להזין סכום גדול מ-0 להמרה");
     }
     const dateTime = `${date}T${time}:00`;
     const ok = isEditMode
@@ -102,7 +112,7 @@ function ConvertForm() {
         <div style={{ fontSize: "11.5px", color: COLOR.textSecondary, marginBottom: SPACE.sm }}>מהם</div>
         <div style={{ display: "flex", alignItems: "center", gap: SPACE.sm }}>
           <CurrencyPickerButton selectedCode={from} onSelect={setFrom} priorityCodes={defaultCurrencyPriority(store.localCurrency.currencyCode)} />
-          <input type="number" value={fromAmount || ""} onChange={(e) => setFromAmount(Number(e.target.value) || 0)} onFocus={(e) => e.target.select()} placeholder="0" style={{ ...inputStyle, width: "110px", textAlign: "left" }} />
+          <input type="text" inputMode="decimal" aria-invalid={error && !(fromAmount > 0) ? true : undefined} aria-describedby={error ? "convert-error" : undefined} value={fromText} onChange={(e) => { setFromText(e.target.value); setError(null); }} onFocus={(e) => e.target.select()} placeholder="0" style={{ ...inputStyle, width: "110px", textAlign: "left" }} />
         </div>
       </Card>
 
@@ -124,7 +134,7 @@ function ConvertForm() {
         <div style={{ fontSize: "11.5px", color: COLOR.textSecondary, marginBottom: SPACE.sm }}>אל</div>
         <div style={{ display: "flex", alignItems: "center", gap: SPACE.sm }}>
           <CurrencyPickerButton selectedCode={to} onSelect={selectTo} priorityCodes={defaultCurrencyPriority(store.localCurrency.currencyCode)} />
-          <input type="number" value={effectiveToAmount || ""} onChange={(e) => setToAmount(Number(e.target.value))} onFocus={(e) => e.target.select()} style={{ ...inputStyle, width: "110px", textAlign: "left" }} />
+          <input type="text" inputMode="decimal" value={toText !== "" ? toText : effectiveToAmount ? String(effectiveToAmount) : ""} onChange={(e) => { setToText(e.target.value); setError(null); }} onFocus={(e) => e.target.select()} style={{ ...inputStyle, width: "110px", textAlign: "left" }} />
         </div>
       </Card>
 
@@ -142,7 +152,27 @@ function ConvertForm() {
           <Money text={formatMoney(effectiveToAmount, to)} />
         </span>
       </Card>
-      <div style={{ fontSize: "11px", color: COLOR.textSecondary, textAlign: "center" }}>עמלת המרה: ₪{fee}</div>
+      <Field label="עמלה (לא חובה)">
+        <input
+          type="text"
+          inputMode="decimal"
+          value={feeText}
+          onChange={(e) => {
+            setFeeText(e.target.value);
+            setFeeError(null);
+          }}
+          onFocus={(e) => e.target.select()}
+          placeholder="0"
+          aria-invalid={feeError ? true : undefined}
+          aria-describedby={feeError ? "convert-fee-error" : undefined}
+          style={{ ...inputStyle, textAlign: "left", ...(feeError ? { borderColor: COLOR.danger } : {}) }}
+        />
+      </Field>
+      {feeError ? (
+        <div id="convert-fee-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>
+          {feeError}
+        </div>
+      ) : null}
 
       <div style={{ display: "flex", gap: SPACE.sm }}>
         <div style={{ flex: 1 }}>
@@ -157,8 +187,12 @@ function ConvertForm() {
         </div>
       </div>
 
-      {error ? <div style={{ color: COLOR.danger, fontSize: "12.5px", textAlign: "center" }}>{error}</div> : null}
-      <PrimaryButton onClick={handleSubmit} disabled={!canSubmit}>{rateStillLoading && !canSubmit ? "טוען שער המרה..." : isEditMode ? "עדכון ההמרה" : "המר עכשיו"}</PrimaryButton>
+      {error ? (
+        <div id="convert-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px", textAlign: "center" }}>
+          {error}
+        </div>
+      ) : null}
+      <PrimaryButton onClick={handleSubmit}>{rateStillLoading && !canSubmit ? "טוען שער המרה..." : isEditMode ? "עדכון ההמרה" : "המר עכשיו"}</PrimaryButton>
       {isEditMode ? (
         <button type="button" onClick={handleDelete} style={{ width: "100%", padding: "13px", borderRadius: "12px", background: "none", border: `1px solid ${COLOR.danger}55`, color: COLOR.danger, fontSize: "13.5px", fontWeight: 700, cursor: "pointer" }}>
           מחיקת ההמרה

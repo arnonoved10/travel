@@ -42,6 +42,16 @@ function fmtDate(iso: string, withYear = true) {
   return new Date(y!, m! - 1, d!).toLocaleDateString("he-IL", { weekday: withYear ? undefined : "short", day: "2-digit", month: "2-digit", year: withYear ? "numeric" : undefined });
 }
 
+/** זמן-עדכון השערים (ISO מהספק) בתצוגה מקומית בעברית — תאריך, ושעה כשקיימת. */
+function formatRatesAsOf(asOf: string): string {
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(asOf);
+  const d = new Date(dateOnly ? `${asOf}T00:00:00` : asOf);
+  if (Number.isNaN(d.getTime())) return asOf;
+  return dateOnly
+    ? d.toLocaleDateString("he-IL", { day: "numeric", month: "numeric", year: "numeric" })
+    : d.toLocaleString("he-IL", { day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
 export default function TripReportScreen() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
@@ -197,7 +207,11 @@ export default function TripReportScreen() {
                     <Td>{CATEGORY_LABEL[b.category]}</Td>
                     <Td>
                       {b.title}
-                      {b.flightNumber ? <span dir="ltr"> {b.flightNumber}</span> : null}
+                      {b.flightNumber ? (
+                        <div style={{ fontSize: "11px", color: COLOR.textSecondary }}>
+                          טיסה <bdi dir="ltr">{b.flightNumber}</bdi>
+                        </div>
+                      ) : null}
                     </Td>
                     <Td>
                       {fmtDate(b.checkIn)}
@@ -248,7 +262,7 @@ export default function TripReportScreen() {
                   לא נכללו בסיכום (אין שער חליפין): {unconvertedEntries.map(([ccy, amt]) => formatMoney(amt, ccy)).join(", ")}
                 </div>
               ) : null}
-              {rates.data?.asOf ? <div style={{ fontSize: "11px", color: COLOR.textSecondary }}>המרה לפי שערים עדכניים ({rates.data.asOf}), לא לפי השער ביום ההוצאה.</div> : null}
+              {rates.data?.asOf ? <div style={{ fontSize: "11px", color: COLOR.textSecondary }}>המרה לפי שערים עדכניים ({formatRatesAsOf(rates.data.asOf)}), לא לפי השער ביום ההוצאה.</div> : null}
             </div>
           )}
         </ReportSection>

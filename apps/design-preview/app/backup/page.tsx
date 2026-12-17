@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useSafeBack } from "../use-safe-back";
 import { useRef, useState } from "react";
 import { ScreenShell } from "../design-system";
 import { BackupSection } from "../more/page";
@@ -10,7 +10,7 @@ import { ToastBar } from "../toast-bar";
 /** מסך "גיבוי ושחזור" (35) — עטיפה סביב BackupSection הקיים. מחשב את
  * הטיול-הנוכחי פעם אחת ומעביר אותו פנימה — ר' הסבר ב-BackupSection. */
 export default function BackupScreen() {
-  const router = useRouter();
+  const goBack = useSafeBack();
   const [toast, setToast] = useState<{ message: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [tripId] = useState(() => currentScopeTripId());
@@ -21,7 +21,7 @@ export default function BackupScreen() {
   }
   return (
     <ScreenShell>
-      <BackupSection onBack={() => router.back()} showToast={showToast} tripId={tripId} />
+      <BackupSection onBack={() => goBack()} showToast={showToast} tripId={tripId} />
       <ToastBar toast={toast} />
     </ScreenShell>
   );

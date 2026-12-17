@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useSafeBack } from "./use-safe-back";
 
 /**
  * בסיס-עיצוב משותף למסכי-התצוגה החדשים (מסלול/יומן/וכו') — נגזר מאותם
@@ -96,12 +96,12 @@ export function IconSlot({ size = 22 }: { size?: number }) {
 
 /** כותרת-מסך משותפת: חץ-חזרה + כותרת. אותה מוסכמה בכל מסכי-התצוגה החדשים. */
 export function ScreenHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: React.ReactNode }) {
-  const router = useRouter();
+  const goBack = useSafeBack();
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
       <button
         type="button"
-        onClick={() => router.back()}
+        onClick={() => goBack()}
         aria-label="חזרה"
         style={{
           width: "36px",
