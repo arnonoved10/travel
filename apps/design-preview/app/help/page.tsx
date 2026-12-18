@@ -21,6 +21,7 @@ export default function HelpScreen() {
       <Card style={{ display: "flex", justifyContent: "space-around", fontSize: "13px" }}>
         <Link href="/privacy" style={{ color: COLOR.primaryLight, fontWeight: 600 }}>מדיניות פרטיות</Link>
         <Link href="/terms" style={{ color: COLOR.primaryLight, fontWeight: 600 }}>תנאי שימוש</Link>
+        <Link href="/accessibility" style={{ color: COLOR.primaryLight, fontWeight: 600 }}>הצהרת נגישות</Link>
       </Card>
       <ToastBar toast={toast} />
     </ScreenShell>

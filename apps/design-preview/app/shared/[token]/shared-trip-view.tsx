@@ -1,5 +1,6 @@
 "use client";
 
+import { LegalLinks } from "../../legal-links";
 import { ScreenShell, PageTitle, Card, Badge, TextMuted, COLOR, SPACE, FONT } from "../../design-system";
 import { FlagIcon, COUNTRY_BY_CODE } from "../../country-currency-data";
 import type { SharedBooking, SharedTripSnapshot } from "../../cloud-sync/share";
@@ -133,6 +134,7 @@ export function SharedTripView({ snapshot }: { snapshot: SharedTripSnapshot }) {
       <TextMuted style={{ textAlign: "center" }}>
         {snapshot.sharedAt ? `עודכן ${fmtDate(snapshot.sharedAt)} · ` : ""}שותף מתוך Trip Master
       </TextMuted>
+      <LegalLinks />
     </ScreenShell>
   );
 }

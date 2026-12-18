@@ -7,12 +7,15 @@ import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client-eager";
 import { AppLogo, COLOR, FONT, SPACE, RADIUS, Card, Field, PrimaryButton, ScreenShell } from "../design-system";
 import { PasswordField, authInputStyle } from "../auth-fields";
+import { LegalLinks } from "../legal-links";
 
 export default function RegisterScreen() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  // הסכמה פעילה לתנאים ולמדיניות — תיבה שהמשתמש מסמן בעצמו (לא מסומנת מראש).
+  const [agreed, setAgreed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -24,6 +27,10 @@ export default function RegisterScreen() {
 
     if (password !== confirmPassword) {
       setErrorMessage("הסיסמאות אינן זהות.");
+      return;
+    }
+    if (!agreed) {
+      setErrorMessage("כדי להירשם יש לאשר את תנאי השימוש ואת מדיניות הפרטיות.");
       return;
     }
 
@@ -113,15 +120,18 @@ export default function RegisterScreen() {
               </p>
             ) : null}
 
+            <label style={{ display: "flex", alignItems: "flex-start", gap: "8px", fontSize: "11.5px", color: COLOR.textSecondary, margin: 0, lineHeight: 1.6, cursor: "pointer" }}>
+              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} style={{ width: "18px", height: "18px", marginTop: "1px", flexShrink: 0, accentColor: COLOR.primary }} />
+              <span>
+                קראתי ואני מאשר/ת את{" "}
+                <Link href="/terms" style={{ color: COLOR.primaryLight }}>תנאי השימוש</Link>
+                {" "}ואת{" "}
+                <Link href="/privacy" style={{ color: COLOR.primaryLight }}>מדיניות הפרטיות</Link>. הנתונים נשמרים במכשיר, ובחשבון מחובר גם מגובים בענן.
+              </span>
+            </label>
             <PrimaryButton type="submit" disabled={isSubmitting}>
               {isSubmitting ? "נרשם..." : "הרשמה"}
             </PrimaryButton>
-            <p style={{ fontSize: "11.5px", color: COLOR.textSecondary, textAlign: "center", margin: 0, lineHeight: 1.6 }}>
-              בהרשמה אתם מאשרים את{" "}
-              <Link href="/terms" style={{ color: COLOR.primaryLight }}>תנאי השימוש</Link>
-              {" "}ואת{" "}
-              <Link href="/privacy" style={{ color: COLOR.primaryLight }}>מדיניות הפרטיות</Link>.
-            </p>
           </Card>
 
           <p style={{ ...FONT.body, color: COLOR.textSecondary, textAlign: "center", margin: 0 }}>
@@ -130,6 +140,7 @@ export default function RegisterScreen() {
               התחברות
             </Link>
           </p>
+          <LegalLinks />
         </form>
       </div>
     </ScreenShell>

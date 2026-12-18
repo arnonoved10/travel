@@ -67,6 +67,7 @@ const LINKS: { href: string; label: string; description: string }[] = [
   { href: "/profile", label: "פרופיל", description: "פרטים אישיים, מדינה, שפה ואיש קשר לחירום" },
   { href: "/settings", label: "הגדרות", description: "מטבע בסיס, יחידות טמפרטורה, התראות ואיפוס" },
   { href: "/help", label: "עזרה ואודות", description: "שאלות נפוצות, מדריכים, פנייה לתמיכה וגרסה" },
+  { href: "/accessibility", label: "נגישות", description: "הצהרת נגישות ופנייה בנושא נגישות" },
 ];
 
 function SubHeader({ title, onBack }: { title: string; onBack: () => void }) {

@@ -8,6 +8,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client-eager";
 import { COLOR, FONT, SPACE, RADIUS, Card, Field, PrimaryButton, ScreenShell } from "../design-system";
 import { PasswordField, authInputStyle } from "../auth-fields";
 import { safeInternalPath } from "../safe-redirect";
+import { LegalLinks } from "../legal-links";
 
 function LoginForm() {
   const router = useRouter();
@@ -90,6 +91,7 @@ function LoginForm() {
           הרשמה
         </Link>
       </p>
+      <LegalLinks />
     </form>
   );
 }
