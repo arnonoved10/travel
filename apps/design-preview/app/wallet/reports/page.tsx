@@ -180,7 +180,7 @@ function BudgetCard({ store, totalSpent }: { store: ReturnType<typeof useWalletS
       setAmount(store.budget ? String(store.budget.amount) : "");
       setCurrency(store.budget?.currency ?? store.baseCurrency);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on entering edit mode / budget change; re-running on baseCurrency would overwrite the user's in-progress currency choice
   }, [editing, store.budget]);
 
   const budgetInILS = store.budget ? store.convertAmount(store.budget.amount, store.budget.currency, "ILS") : null;

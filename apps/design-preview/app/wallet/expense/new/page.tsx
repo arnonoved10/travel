@@ -66,7 +66,7 @@ function AddExpenseForm() {
     const g = groupedCategories.find((g) => g.items.includes(category));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- open the group of a category set programmatically (edit prefill / OCR)
     if (g) setOpenGroup(g.label);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the category changes; re-running on group list changes would close a group the user opened manually
   }, [category]);
   const [currency, setCurrency] = useState("USD");
   const [amount, setAmount] = useState("");
