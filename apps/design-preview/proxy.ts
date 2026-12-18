@@ -97,6 +97,6 @@ export const config = {
   matcher: [
     // כל בקשה חוץ מקבצים סטטיים, ה-manifest וה-service worker — אלה חייבים
     // להישאר פתוחים אחרת ה-PWA לא נטען כלל במסך ההתחברות.
-    "/((?!_next/static|_next/image|favicon.ico|manifest.json|sw.js|workbox-|icons/|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|woff2?)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|manifest.json|sw.js|workbox-|icons/|vendor/|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|woff2?)$).*)",
   ],
 };
