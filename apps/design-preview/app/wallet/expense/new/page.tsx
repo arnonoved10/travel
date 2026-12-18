@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ScreenShell, ScreenHeader, PillTabs, IconPill, Field, PrimaryButton, Card, CameraIcon, inputStyle, textareaStyle, COLOR, SPACE } from "../../../design-system";
 import { CurrencyPickerButton } from "../../../pickers";
 import { runDemoReceiptOcrAction } from "../../../actions";
+import { readAiReceiptConsent } from "../../../receipt-ai-consent";
 import { compressImageFile, today, nowTime, defaultCurrencyPriority, allCategories, addCustomCategory, categoryColor, CATEGORY_GROUPS, BUILTIN_CATEGORIES, type Category, type PaymentMethod, type Expense, parseAmountInput, amountInputError, amountToInput, MAX_AMOUNT } from "../../../wallet-data";
 import { useSubmitLock } from "../../../use-submit-lock";
 import { useWalletStore } from "../../../wallet-store";
@@ -80,6 +81,11 @@ function AddExpenseForm() {
   const [notes, setNotes] = useState("");
   const [receiptDataUrl, setReceiptDataUrl] = useState<string | null>(null);
   const [ocrState, setOcrState] = useState<"idle" | "loading" | "done" | "error">("idle");
+  const [aiConsent, setAiConsent] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
+    setAiConsent(readAiReceiptConsent());
+  }, []);
   const [autoFilled, setAutoFilled] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   // ?shared=1 (מגיע ממסך השותפים) פותח את הטופס ישר במצב "הוצאה משותפת".
@@ -174,7 +180,7 @@ function AddExpenseForm() {
       const compressed = await compressImageFile(file);
       setReceiptDataUrl(compressed);
       const base64 = compressed.split(",")[1] ?? "";
-      const ocr = await runDemoReceiptOcrAction(base64, "image/jpeg");
+      const ocr = await runDemoReceiptOcrAction(base64, "image/jpeg", readAiReceiptConsent());
       if (ocr.ok && ocr.fields.length > 0) {
         const filled: string[] = [];
         for (const f of ocr.fields) {
@@ -501,6 +507,11 @@ function AddExpenseForm() {
             </button>
           </div>
         )}
+        {!receiptDataUrl ? (
+          <div style={{ fontSize: "10.5px", color: COLOR.textSecondary, marginTop: "6px" }}>
+            הקבלה נשלחת לזיהוי סכום ובית עסק ואינה נשמרת בשרת. {aiConsent ? "זיהוי חכם מופעל (Anthropic)." : "זיהוי בסיסי — אפשר להפעיל זיהוי חכם בעוד ← הגדרות."}
+          </div>
+        ) : null}
         <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) handleReceiptFile(f); e.target.value = ""; }} />
         <input ref={fileInputRef} type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) handleReceiptFile(f); e.target.value = ""; }} />
       </Field>

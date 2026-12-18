@@ -70,13 +70,13 @@ export interface DemoOcrResult {
 }
 
 /**
- * זיהוי-קבלה — קורא ישירות ל-getOcrProvider() (Tesseract מקומי, חינמי,
- * תמיד זמין; Claude רק אם ANTHROPIC_API_KEY כבר מוגדר) בדיוק כמו
+ * זיהוי-קבלה — קורא ישירות ל-getOcrProvider() (Tesseract בשרת האפליקציה, חינמי,
+ * תמיד זמין; Claude רק אם ANTHROPIC_API_KEY מוגדר וגם המשתמש הסכים במפורש בהגדרות) בדיוק כמו
  * ocr-actions.ts האמיתי, אבל בלי לגעת ב-DB/טיול/הרשאות אמיתיים — אין כאן
  * document/trip, רק תמונה שממתינה לאישור ידני של המשתמש בכל מקרה (בדיוק
  * כמו הזרימה האמיתית: OCR לעולם לא נכנס להוצאה בלי אישור).
  */
-export async function runDemoReceiptOcrAction(imageBase64: string, mimeType: string): Promise<DemoOcrResult> {
+export async function runDemoReceiptOcrAction(imageBase64: string, mimeType: string, allowExternalAi = false): Promise<DemoOcrResult> {
   const userId = await getAuthorizedUserId();
   if (!userId) return { ok: false, error: "יש להתחבר כדי לסרוק קבלות", fields: [] };
   // סוג, גודל ומספר עמודים ב-PDF — לפני שהקובץ יוצא לספק (Claude מחייב לפי עמוד).
@@ -90,7 +90,7 @@ export async function runDemoReceiptOcrAction(imageBase64: string, mimeType: str
     return { ok: false, error: "הגעת למגבלת הסריקות היומית. נסו שוב מחר.", fields: [] };
   }
   try {
-    const provider = getOcrProvider();
+    const provider = getOcrProvider(allowExternalAi === true);
     const result = await provider.extractFields({ imageBase64, mimeType: input.mimeType });
     return { ok: result.ok, error: result.error, providerName: provider.name, fields: result.fields };
   } catch {

@@ -750,8 +750,10 @@ export function ProfileSection({ onBack, showToast }: { onBack: () => void; show
 
 interface SettingsData {
   temperatureUnit: "C" | "F";
+  /** הסכמה מפורשת לזיהוי-קבלות חכם אצל ספק חיצוני (ר' receipt-ai-consent.ts). */
+  aiReceiptScan?: boolean;
 }
-const DEFAULT_SETTINGS: SettingsData = { temperatureUnit: "C" };
+const DEFAULT_SETTINGS: SettingsData = { temperatureUnit: "C", aiReceiptScan: false };
 
 // אומדן שמרני-בכוונה (לא "המכסה האמיתית" — היא משתנה בין דפדפנים ולא
 // ניתנת-לקריאה ישירות) — רק כדי לתת למשתמש אינדיקציה מוקדמת לפני שנתקל
@@ -900,6 +902,21 @@ export function SettingsSection({ onBack, showToast }: { onBack: () => void; sho
         <span style={{ fontSize: "12.5px", fontWeight: 700, color: COLOR.textSecondary, display: "block", marginBottom: "6px" }}>יחידות טמפרטורה</span>
         <PillSelect options={["C", "F"] as const} value={settings.temperatureUnit} onChange={(v) => updateSettings({ temperatureUnit: v })} labels={{ C: "צלזיוס (°C)", F: "פרנהייט (°F)" }} />
       </Card>
+      <Card>
+        <span style={{ fontSize: "12.5px", fontWeight: 700, color: COLOR.textSecondary, display: "block", marginBottom: "6px" }}>זיהוי חכם של קבלות</span>
+        <PillSelect
+          options={["off", "on"] as const}
+          value={settings.aiReceiptScan === true ? "on" : "off"}
+          onChange={(v) => {
+            updateSettings({ aiReceiptScan: v === "on" });
+            showToast(v === "on" ? "זיהוי חכם הופעל — קבלות יישלחו ל-Anthropic לזיהוי" : "זיהוי חכם כובה — קבלות לא יישלחו לספק חיצוני");
+          }}
+          labels={{ off: "כבוי (בסיסי)", on: "מופעל" }}
+        />
+        <div style={{ fontSize: "10.5px", color: COLOR.textMuted, marginTop: "6px", lineHeight: 1.6 }}>
+          כשמופעל, תמונת הקבלה נשלחת לשירות Claude של חברת Anthropic (ארה״ב) לזיהוי סכום ובית עסק בדיוק גבוה יותר. כשכבוי, הזיהוי נעשה בשרת האפליקציה בלבד והתמונה לא נשלחת לשום ספק חיצוני. בכל מקרה התמונה לא נשמרת בשרת, ואת הפרטים שזוהו בודקים לפני השמירה.
+        </div>
+      </Card>
       <Card style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div>
           <div style={{ fontSize: "13px", fontWeight: 700, color: "#fff" }}>התראות</div>
@@ -936,7 +953,7 @@ const FAQ: { q: string; a: string }[] = [
   { q: "איך מוגדר המטבע המקומי בארנק?", a: "המערכת בוחרת אותו אוטומטית לפי יעד הטיול הפעיל בתאריך הנוכחי. אפשר לעקוף זאת בכל רגע דרך \"שינוי מדינה\" בכרטיס המטבע המקומי, או דרך ניהול מטבעות במסך עוד." },
   { q: "למה ההמרה בין מטבעות לא משתמשת בשער האינטרנט?", a: "כי בפועל מקבלים סכום שונה בכל דוכן/בנק. לכן מזינים את הסכום שהתקבל בפועל, ושער האינטרנט מוצג רק כמידע להשוואה." },
   { q: "מה ההבדל בין הוצאה במזומן להוצאה באשראי?", a: "הוצאת מזומן/חיוב מפחיתה מיד מהיתרה. הוצאת אשראי לא מפחיתה מהיתרה (מחויבת מאוחר יותר בדוח האשראי) אבל כן נכללת בסך ההוצאות ובדוח." },
-  { q: "איפה שומרים את הקבלות שמצלמים?", a: "הקבלות נשמרות מקומית במכשיר בלבד (לא מועלות לשרת), בצמוד להוצאה שאליה צולמו." },
+  { q: "איפה שומרים את הקבלות שמצלמים?", a: "הקבלות נשמרות במכשיר, בצמוד להוצאה שאליה צולמו. לצורך זיהוי הסכום התמונה נשלחת לרגע לשרת האפליקציה (או ל-Anthropic, אם הפעלתם זיהוי חכם בהגדרות) ואינה נשמרת שם." },
   { q: "איך משחזרים נתונים לאחר מחיקה או החלפת מכשיר?", a: "דרך עוד ← גיבוי ושחזור: אפשר לגבות לקובץ ולשחזר ממנו בכל שלב." },
 ];
 
@@ -1015,7 +1032,7 @@ export function AboutSection({ onBack }: { onBack: () => void }) {
         <ul style={{ margin: 0, paddingInlineStart: "18px", fontSize: "11.5px", color: COLOR.textSecondary, lineHeight: 1.9 }}>
           <li>מזג אוויר: Open-Meteo (חינמי, ללא מפתח)</li>
           <li>שערי מטבע: בנק ישראל + Frankfurter (ECB)</li>
-          <li>זיהוי טקסט בקבלות: Tesseract OCR (מקומי, חינמי)</li>
+          <li>זיהוי טקסט בקבלות: Tesseract OCR (בשרת האפליקציה, חינמי); זיהוי חכם: Claude של Anthropic — רק אם הופעל בהגדרות</li>
           <li>מפות ומיקום: OpenStreetMap (אריחי מפה + Nominatim לזיהוי מדינה לפי מיקום)</li>
         </ul>
       </Card>
@@ -1023,7 +1040,7 @@ export function AboutSection({ onBack }: { onBack: () => void }) {
       {openSheet ? (
         <Sheet title={openSheet === "privacy" ? "מדיניות פרטיות" : "תנאי שימוש"} onClose={() => setOpenSheet(null)}>
           <div style={{ fontSize: "12px", color: COLOR.textSecondary, lineHeight: 1.8 }}>
-            זהו טקסט הדגמה בלבד (design-preview) ואינו מסמך משפטי אמיתי. כל הנתונים במסך זה — יתרות, הוצאות, מסמכים ופרופיל — נשמרים באחסון המקומי של הדפדפן בלבד ואינם נשלחים לשום שרת חיצוני.
+            זהו טקסט הדגמה בלבד (design-preview) ואינו מסמך משפטי אמיתי. הנתונים — יתרות, הוצאות, מסמכים ופרופיל — נשמרים באחסון המקומי של הדפדפן. הם נשלחים לשרת רק במקרים האלה: סנכרון וגיבוי בענן (אם מחוברים לחשבון), קישור שיתוף טיול שיצרתם, וזיהוי קבלה (בשרת האפליקציה, או אצל Anthropic אם הפעלתם זיהוי חכם בהגדרות). הנוסח המחייב מופיע במדיניות הפרטיות המלאה.
           </div>
         </Sheet>
       ) : null}

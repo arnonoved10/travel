@@ -51,6 +51,7 @@ export function PillSelect<T extends string>({ options, value, onChange, labels 
         <button
           key={opt}
           type="button"
+          aria-pressed={value === opt}
           onClick={() => onChange(opt)}
           style={{ padding: "7px 12px", borderRadius: "999px", fontSize: "12px", fontWeight: 700, cursor: "pointer", background: value === opt ? COLOR.purple : "rgba(255,255,255,0.06)", border: `1px solid ${value === opt ? COLOR.purple : COLOR.cardBorder}`, color: "#fff" }}
         >
