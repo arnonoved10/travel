@@ -39,3 +39,19 @@ test("חלון בתוך חלון: הפוקוס חוזר לכפתור שבחלו�
   await expect(outer).toBeVisible();
   await expect(countryButton).toBeFocused();
 });
+
+test("רשימת המפה: בחירת פעילות במקלדת בלבד", async ({ page }) => {
+  await seedTrip(page);
+  await page.goto("/map");
+  await page.getByRole("button", { name: "הימים שלי" }).click();
+  await page.getByRole("button", { name: "כל הטיול" }).last().click();
+  // כפתור הטקסט של שורת פעילות שיש לה מיקום (aria-pressed, בלי aria-disabled=true),
+  // לא כפתור הסינון שגם לו יש aria-pressed.
+  const row = page.locator('button[aria-pressed]:not([aria-disabled="true"]):not([aria-label="סינון מקומות על המפה"])').first();
+  await expect(row).toBeVisible({ timeout: 15_000 });
+  await expect(row).toHaveAttribute("aria-pressed", "false");
+  await expect(row).toHaveAttribute("aria-label", /קולוסיאום|.+, .+/);
+  await row.focus();
+  await page.keyboard.press("Enter");
+  await expect(row).toHaveAttribute("aria-pressed", "true");
+});

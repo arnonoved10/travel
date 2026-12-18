@@ -1526,7 +1526,20 @@ function RecommendationsList({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
       {rows.map((r) => (
-        <div key={r.id} onClick={r.onClick} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "11px 12px", borderRadius: "14px", background: "#12213f", border: `1px solid ${selectedId === r.id ? COLOR.purple : COLOR.cardBorder}`, boxShadow: selectedId === r.id ? `0 0 0 1px ${COLOR.purple}55` : "none", cursor: "pointer" }}>
+        <div
+          key={r.id}
+          role="button"
+          tabIndex={0}
+          aria-pressed={selectedId === r.id}
+          aria-label={`${r.name}, ${r.label}, כ-${formatKm(r.km)} מהמסלול`}
+          onClick={r.onClick}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              r.onClick();
+            }
+          }}
+          style={{ display: "flex", alignItems: "center", gap: "10px", padding: "11px 12px", borderRadius: "14px", background: "#12213f", border: `1px solid ${selectedId === r.id ? COLOR.purple : COLOR.cardBorder}`, boxShadow: selectedId === r.id ? `0 0 0 1px ${COLOR.purple}55` : "none", cursor: "pointer" }}>
           <span aria-hidden style={{ width: "26px", height: "26px", borderRadius: "50%", background: `${r.color}22`, border: `1px solid ${r.color}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "13px", flexShrink: 0 }}>{r.icon}</span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}</div>
@@ -1685,10 +1698,18 @@ function DaysPlanList({
                           <span style={{ width: "18px", height: "18px", borderRadius: "50%", background: `${ACTIVITY_COLOR}33`, border: `1px solid ${ACTIVITY_COLOR}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "9px", fontWeight: 800, color: ACTIVITY_COLOR, flexShrink: 0 }}>{orderNum}</span>
                         ) : null}
                         <span style={{ fontSize: "10.5px", fontWeight: 700, color: COLOR.purpleText, minWidth: "32px" }}>{a.time}</span>
-                      <div style={{ flex: 1, minWidth: 0 }}>
+                      {/* אזור הטקסט הוא כפתור שקוף (בלי onClick משלו — הלחיצה "מבעבעת" לשורה),
+                          כך שמקלדת וקורא מסך מגיעים לבחירת הפעילות בלי לקנן כפתורים זה בתוך זה. */}
+                      <button
+                        type="button"
+                        aria-disabled={a.lat == null}
+                        aria-pressed={selectedId === a.id}
+                        aria-label={`${a.time ? a.time + " " : ""}${a.title}${a.location ? ", " + a.location : ""}${a.lat == null ? " (אין מיקום במפה)" : ""}`}
+                        style={{ flex: 1, minWidth: 0, background: "none", border: "none", padding: 0, margin: 0, textAlign: "start", font: "inherit", color: "inherit", cursor: "inherit" }}
+                      >
                         <div style={{ fontSize: "12px", fontWeight: 700, color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.title}</div>
                         {a.location ? <div style={{ fontSize: "9.5px", color: COLOR.textSecondary }}>{a.location}</div> : null}
-                      </div>
+                      </button>
                       {isSingleDaySelected ? (
                         <button
                           type="button"
