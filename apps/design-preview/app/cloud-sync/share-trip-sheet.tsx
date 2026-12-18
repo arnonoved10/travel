@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { COLOR, SPACE, PrimaryButton, SecondaryButton, DangerButton, Ltr } from "../design-system";
 import { readTripSnapshot, type DemoTrip } from "../trips-data";
 import { shareOrCopy } from "../share-link";
-import { buildSharedTripSnapshot, createOrRefreshShareLink, loadShareLink, revokeShareLink, sharedTripUrl, type ShareClient, type ShareLink } from "./share";
+import { buildSharedTripSnapshot, createOrRefreshShareLink, loadShareLink, SHARE_LINK_TTL_DAYS, revokeShareLink, sharedTripUrl, type ShareClient, type ShareLink } from "./share";
 import { createSupabaseShareClient, getCloudBrowserClient, isCloudConfigured } from "./supabase-client";
 
 type View = { kind: "not-configured" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; link: ShareLink | null };
@@ -105,6 +105,8 @@ export function ShareTripLinkSheet({ trip, onClose }: { trip: DemoTrip; onClose:
               <strong style={{ color: COLOR.textPrimary }}>לא</strong> משותפים: הוצאות, ארנק ותקציב, כרטיסי אשראי, מספרי אישור, טלפונים וכתובות של הזמנות, הערות אישיות ומסמכים.
               <br />
               הקישור מציג את הטיול כפי שהוא ברגע היצירה או העדכון האחרון.
+              <br />
+              כל מי שמחזיק בקישור יכול לצפות בו — שתפו רק עם מי שאתם סומכים עליו (הקישור חושף גם מתי אתם לא בבית). תוקפו {SHARE_LINK_TTL_DAYS} יום, ואפשר לבטל אותו בכל רגע.
             </div>
             {view.link ? (
               <>

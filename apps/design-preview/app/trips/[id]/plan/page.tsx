@@ -342,7 +342,9 @@ function DailyPlanContent() {
   // גלילה-אוטומטית ליום הנבחר בכל פעם שהוא משתנה (כולל טעינה ראשונית) —
   // כדי שהיום הנבחר תמיד יהיה גלוי גם ברצועה שמכסה טיול ארוך.
   useEffect(() => {
-    dayButtonRefs.current.get(date)?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    // משתמש שביקש להפחית תנועה — קפיצה מיידית במקום גלילה חלקה.
+    const reduceMotion = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    dayButtonRefs.current.get(date)?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", inline: "center", block: "nearest" });
   }, [date, trip]);
 
   // מזג-אוויר אמיתי (Open-Meteo) של המיקום האמיתי של התחנה ליום הזה (לפי

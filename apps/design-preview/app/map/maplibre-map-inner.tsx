@@ -12,8 +12,17 @@ import "maplibre-gl/dist/maplibre-gl.css";
 // המתועד: maplibregl.setRTLTextPlugin עם ה-plugin החיצוני. נרשם פעם אחת
 // בלבד ברמת-המודול (לא בכל מאונט-רכיב) — קריאה שנייה אחרי שכבר "loaded"
 // זורקת שגיאה.
+// הקובץ מוגש מהאתר עצמו (public/vendor), לא מ-CDN חיצוני: עותק מדויק של
+// @mapbox/mapbox-gl-rtl-text@0.3.0 מתוך חבילת ה-npm (שנבדקה מול ה-integrity
+// של ה-registry), כדי שקוד שרץ ב-worker של המפה לא יגיע ממקור צד-שלישי
+// שאינו נבדק. עדכון גרסה = החלפת התיקייה ושינוי הנתיב כאן.
 if (typeof window !== "undefined" && maplibregl.getRTLTextPluginStatus() === "unavailable") {
-  maplibregl.setRTLTextPlugin("https://unpkg.com/@mapbox/mapbox-gl-rtl-text@0.3.0/dist/mapbox-gl-rtl-text.js", true).catch(() => {});
+  maplibregl.setRTLTextPlugin("/vendor/mapbox-gl-rtl-text-0.3.0/mapbox-gl-rtl-text.js", true).catch(() => {});
+}
+
+// משתמש שביקש להפחית תנועה (הגדרת מערכת) — תנועות-המצלמה מתבצעות מיד.
+function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /**
@@ -160,9 +169,15 @@ export function DesignPreviewMapLibre({
   function syncMarkers() {
     const map = mapRef.current;
     if (!map || !loadedRef.current) return;
+    // הסמנים נבנים מחדש בכל שינוי (למשל בחירה) — אם הפוקוס היה על סמן,
+    // מחזירים אותו לסמן החדש של אותה נקודה, כדי שמשתמש מקלדת לא "יאבד" מקום.
+    const active = typeof document !== "undefined" ? document.activeElement : null;
+    const focusedId = active instanceof HTMLElement && markersRef.current.some((m) => m.getElement() === active) ? active.dataset.pointId ?? null : null;
     for (const m of markersRef.current) m.remove();
+    let toFocus: HTMLElement | null = null;
     markersRef.current = points.map((p) => {
       const el = document.createElement("div");
+      el.dataset.pointId = p.id;
       el.style.cssText = "display:flex;flex-direction:column;align-items:center;cursor:pointer;transform-origin:bottom center;";
       const dashed = p.excludeFromRoute ? "border-style:dashed;" : "";
       // תווית-קומפקטית-כברירת-מחדל חלה רק על נקודות-המסלול עצמן (תחנות/
@@ -193,8 +208,22 @@ export function DesignPreviewMapLibre({
         e.stopPropagation();
         onSelectRef.current?.(p.id);
       });
+      // נגישות: כל סמן הוא כפתור שאפשר להגיע אליו ב-Tab ולהפעיל ב-Enter/רווח,
+      // עם שם המקום כתווית (גם כשמוצג רק מספר-סדר). אין שינוי במראה.
+      el.tabIndex = 0;
+      el.setAttribute("role", "button");
+      el.setAttribute("aria-label", `${p.order != null ? `${p.order}. ` : ""}${p.label}${p.sublabel ? `, ${p.sublabel}` : ""}`);
+      el.setAttribute("aria-pressed", p.isSelected ? "true" : "false");
+      el.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        e.stopPropagation();
+        onSelectRef.current?.(p.id);
+      });
+      if (focusedId === p.id) toFocus = el;
       return new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([p.lon, p.lat]).addTo(map);
     });
+    (toFocus as HTMLElement | null)?.focus({ preventScroll: true });
   }
 
   function fitToPoints(instant = false) {
@@ -202,7 +231,7 @@ export function DesignPreviewMapLibre({
     const fitSet = points.filter((p) => !p.excludeFromRoute);
     if (!map || fitSet.length === 0) return;
     if (fitSet.length === 1) {
-      map.easeTo({ center: [fitSet[0]!.lon, fitSet[0]!.lat], zoom: 12, duration: instant ? 0 : 800 });
+      map.easeTo({ center: [fitSet[0]!.lon, fitSet[0]!.lat], zoom: 12, duration: instant || prefersReducedMotion() ? 0 : 800 });
       return;
     }
     const bounds = fitSet.reduce((b, p) => b.extend([p.lon, p.lat] as [number, number]), new maplibregl.LngLatBounds([fitSet[0]!.lon, fitSet[0]!.lat], [fitSet[0]!.lon, fitSet[0]!.lat]));
@@ -212,7 +241,7 @@ export function DesignPreviewMapLibre({
     const containerH = map.getContainer().clientHeight || 175;
     const containerW = map.getContainer().clientWidth || 310;
     const padding = Math.max(40, Math.min(56, Math.round(Math.min(containerH, containerW) * 0.2)));
-    map.fitBounds(bounds, { padding, duration: instant ? 0 : 800, maxZoom: 15 });
+    map.fitBounds(bounds, { padding, duration: instant || prefersReducedMotion() ? 0 : 800, maxZoom: 15 });
   }
 
   const pointsKey = points.map((p) => `${p.id}:${p.lat}:${p.lon}:${p.isSelected}:${p.order}:${p.excludeFromRoute}:${p.alwaysExpanded}:${p.color}`).join("|");
@@ -228,7 +257,7 @@ export function DesignPreviewMapLibre({
   }, [fitSignal]);
 
   useEffect(() => {
-    mapRef.current?.easeTo({ pitch, duration: 500 });
+    mapRef.current?.easeTo({ pitch, duration: prefersReducedMotion() ? 0 : 500 });
   }, [pitch]);
 
   return (

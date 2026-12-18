@@ -1,7 +1,7 @@
 "use client";
 
 import { useSafeBack } from "../use-safe-back";
-import { useRef, useState } from "react";
+import { useToast } from "../use-toast";
 import { ScreenShell } from "../design-system";
 import { SettingsSection } from "../more/page";
 import { ToastBar } from "../toast-bar";
@@ -10,13 +10,7 @@ import { ToastBar } from "../toast-bar";
  * (מטבע-בסיס, יחידות-טמפרטורה, התראות אמיתיות, איפוס-נתוני-הדגמה). */
 export default function SettingsScreen() {
   const goBack = useSafeBack();
-  const [toast, setToast] = useState<{ message: string } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  function showToast(message: string) {
-    if (timer.current) clearTimeout(timer.current);
-    setToast({ message });
-    timer.current = setTimeout(() => setToast(null), 4200);
-  }
+  const { toast, showToast } = useToast();
   return (
     <ScreenShell>
       <SettingsSection onBack={() => goBack()} showToast={showToast} />

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getDemoCurrencyRatesAction, type DemoCurrencyResult } from "./actions";
+import { useToast } from "./use-toast";
 import {
   currencyMeta,
   formatMoney,
@@ -83,8 +84,10 @@ export function useWalletStore() {
   // כי לשרת אין localStorage לקרוא ממנו.
   const [tripCountryCode, setTripCountryCode] = useState<string | null>(null);
   const [rates, setRates] = useState<{ status: "loading" | "success" | "error"; data: DemoCurrencyResult | null }>({ status: "loading", data: null });
-  const [toast, setToast] = useState<{ message: string; actionLabel?: string; onAction?: () => void } | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // טוסט משותף (use-toast.ts): 4.2 שניות, 8 שניות כשיש "בטל", מושהה בריחוף/פוקוס.
+  // dismissToast מסתיר טוסט מיידית (למשל כשפותחים חלונית חדשה, כדי שטוסט-"בטל"
+  // ישן לא יישאר גלוי מאחוריה).
+  const { toast, showToast, dismissToast } = useToast();
   const pendingDeleteExpense = useRef<{ tx: Expense; index: number } | null>(null);
   const pendingDeleteCard = useRef<{ card: CreditCardInfo; index: number } | null>(null);
   const pendingDeleteAddition = useRef<{ addition: MoneyAddition; index: number } | null>(null);
@@ -92,17 +95,6 @@ export function useWalletStore() {
   const pendingDeleteBalance = useRef<{ balance: CurrencyBalance; index: number } | null>(null);
   const pendingDeleteDeposit = useRef<{ deposit: Deposit; index: number } | null>(null);
 
-  function showToast(message: string, actionLabel?: string, onAction?: () => void) {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast({ message, actionLabel, onAction });
-    toastTimer.current = setTimeout(() => setToast(null), 4200);
-  }
-  /** מסתירה טוסט מיידית (למשל כשפותחים חלונית חדשה) — בלי לחכות לפסק-הזמן
-   * הרגיל, כדי שטוסט-"בטל" ישן לא יישאר גלוי מאחורי חלונית חדשה. */
-  function dismissToast() {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast(null);
-  }
 
   // מטבעות-הבסיס שנוספו אוטומטית (יתרה 0) נשמרים כ"ברירת מחדל": בסנכרון לענן
   // הם לעולם לא דורסים יתרה אמיתית ממכשיר אחר (ר' cloud-sync/meta.ts). בלי ענן
@@ -280,7 +272,7 @@ export function useWalletStore() {
         arr.splice(pending.index, 0, pending.balance);
         return arr;
       });
-      setToast(null);
+      dismissToast();
     });
     return true;
   }
@@ -322,7 +314,7 @@ export function useWalletStore() {
         return arr;
       });
       adjustBalance(pending.addition.currency, pending.addition.amount);
-      setToast(null);
+      dismissToast();
     });
   }
   function reduceMoney(currency: string, amount: number, note: string): boolean {
@@ -400,7 +392,7 @@ export function useWalletStore() {
         return arr;
       });
       applyDeltas(conversionBalanceDeltas(pending.record));
-      setToast(null);
+      dismissToast();
     });
   }
   function saveExpense(patch: Omit<Expense, "id">, receiptDataUrl: string | null | undefined, existingId?: string) {
@@ -456,14 +448,14 @@ export function useWalletStore() {
         return arr;
       });
       for (const { tx } of removed) applyDeltas(expenseBalanceDeltas(tx));
-      setToast(null);
-    });
-    setTimeout(() => {
+      dismissToast();
+    }, () => {
+      // נסגר הטוסט (פג הזמן / הוחלף / המסך ירד) בלי ביטול — המחיקה סופית.
       if (pendingBulkDelete.current !== token) return;
       for (const { tx } of removed) {
         if (tx.receiptId) deleteImage(tx.receiptId).catch((err) => console.error("deleteExpenses: deleteImage failed:", err));
       }
-    }, 4300);
+    });
   }
 
   function deleteExpense(id: string) {
@@ -481,18 +473,14 @@ export function useWalletStore() {
         return arr;
       });
       applyDeltas(expenseBalanceDeltas(pending.tx));
-      pendingDeleteExpense.current = null; // מסמן "הביטול קרה בפועל" עבור הבדיקה המושהית למטה
-      setToast(null);
+      pendingDeleteExpense.current = null; // מסמן "הביטול קרה בפועל" עבור הבדיקה ב-onClose
+      dismissToast();
+    }, () => {
+      // מחיקת תמונת-הקבלה עצמה (באג קודם: לא נמחקה לעולם) — רק כשהטוסט-"בטל"
+      // נסגר בלי ביטול (פג הזמן, כולל הארכה/השהיה, הוחלף או שהמסך ירד), כדי
+      // ש"בטל" ישחזר גם את התמונה במלואה, לא רק את רשומת-ההוצאה.
+      if (tx.receiptId && pendingDeleteExpense.current?.tx.id === tx.id) deleteImage(tx.receiptId).catch((err) => console.error("deleteExpense: deleteImage failed:", err));
     });
-    // מחיקת תמונת-הקבלה עצמה (באג קודם: לא נמחקה לעולם) — מושהית עד רגע אחרי
-    // שהטוסט-"בטל" נעלם לבד (4200ms ב-showToast), כדי ש"בטל" ישחזר גם את
-    // התמונה במלואה, לא רק את רשומת-ההוצאה.
-    if (tx.receiptId) {
-      const receiptId = tx.receiptId;
-      setTimeout(() => {
-        if (pendingDeleteExpense.current?.tx.id === tx.id) deleteImage(receiptId).catch((err) => console.error("deleteExpense: deleteImage failed:", err));
-      }, 4300);
-    }
   }
 
   // ---------- פיקדונות (מלון/רכב שכור/וכו') ----------
@@ -547,7 +535,7 @@ export function useWalletStore() {
         return arr;
       });
       applyDeltas(depositBalanceDeltas(pending.deposit));
-      setToast(null);
+      dismissToast();
     });
   }
   /** מחיקת הזמנה: הפיקדונות שלה מתנתקים ממנה ונשארים פעילים (לא נמחקים) —
@@ -590,7 +578,7 @@ export function useWalletStore() {
         arr.splice(pending.index, 0, pending.card);
         return arr;
       });
-      setToast(null);
+      dismissToast();
     });
   }
 

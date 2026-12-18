@@ -1466,7 +1466,7 @@ function RecommendationsList({
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 12px", color: COLOR.textSecondary, fontSize: "11.5px" }}>
-          <span aria-hidden style={{ width: "14px", height: "14px", borderRadius: "50%", border: `2px solid ${COLOR.purple}55`, borderTopColor: COLOR.purple, animation: "dp-spin 0.8s linear infinite" }} />
+          <span aria-hidden data-essential-motion style={{ width: "14px", height: "14px", borderRadius: "50%", border: `2px solid ${COLOR.purple}55`, borderTopColor: COLOR.purple, animation: "dp-spin 0.8s linear infinite" }} />
           מחפש מקומות אמיתיים בקרבת מקום...
         </div>
         <style>{"@keyframes dp-spin { to { transform: rotate(360deg); } }"}</style>
@@ -1681,17 +1681,22 @@ function DaysPlanList({
                             e.stopPropagation();
                             onTogglePriority(a.id, priority);
                           }}
-                          style={{ padding: "3px 7px", borderRadius: "999px", background: priority ? `${PRIORITY_COLOR[priority]}22` : "rgba(255,255,255,0.05)", border: `1px solid ${priority ? PRIORITY_COLOR[priority] : COLOR.cardBorder}`, color: priority ? PRIORITY_COLOR[priority] : COLOR.textMuted, fontSize: "9px", fontWeight: 700, cursor: "pointer", flexShrink: 0 }}
+                          style={{ ...miniHitAreaStyle, cursor: "pointer", flexShrink: 0 }}
                         >
-                          {priority ? PRIORITY_LABEL[priority] : "עדיפות"}
+                          <span style={{ padding: "3px 7px", borderRadius: "999px", background: priority ? `${PRIORITY_COLOR[priority]}22` : "rgba(255,255,255,0.05)", border: `1px solid ${priority ? PRIORITY_COLOR[priority] : COLOR.cardBorder}`, color: priority ? PRIORITY_COLOR[priority] : COLOR.textMuted, fontSize: "9px", fontWeight: 700 }}>
+                            {priority ? PRIORITY_LABEL[priority] : "עדיפות"}
+                          </span>
                         </button>
                       ) : null}
-                      <div style={{ display: "flex", flexDirection: "column", gap: "2px", flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
-                        <button type="button" onClick={() => onMove(d, a.id, -1)} disabled={i === 0} aria-label="הזזה מעלה בסדר" style={miniArrowStyle(i === 0)}>
-                          ↑
+                      {/* אזור-לחיצה שקוף של 24×24 לכל חץ (WCAG 2.5.8) סביב אותו חץ גלוי
+                          בגודל 20×16. ה-margin השלילי "מחזיר" את הגובה והרוחב הנוספים לתוך הריפוד/הרווח
+                          של השורה, כך שגובה השורה לא משתנה. */}
+                      <div style={{ display: "flex", flexDirection: "column", flexShrink: 0, marginBlock: "-7px", marginInline: "-2px" }} onClick={(e) => e.stopPropagation()}>
+                        <button type="button" onClick={() => onMove(d, a.id, -1)} disabled={i === 0} aria-label={`הזזת ${a.title} מעלה בסדר`} style={{ ...miniHitAreaStyle, cursor: i === 0 ? "default" : "pointer" }}>
+                          <span aria-hidden style={miniArrowStyle(i === 0)}>↑</span>
                         </button>
-                        <button type="button" onClick={() => onMove(d, a.id, 1)} disabled={i === dayActs.length - 1} aria-label="הזזה מטה בסדר" style={miniArrowStyle(i === dayActs.length - 1)}>
-                          ↓
+                        <button type="button" onClick={() => onMove(d, a.id, 1)} disabled={i === dayActs.length - 1} aria-label={`הזזת ${a.title} מטה בסדר`} style={{ ...miniHitAreaStyle, cursor: i === dayActs.length - 1 ? "default" : "pointer" }}>
+                          <span aria-hidden style={miniArrowStyle(i === dayActs.length - 1)}>↓</span>
                         </button>
                       </div>
                       {allDays.length > 1 ? (
@@ -1761,8 +1766,12 @@ function DaysPlanList({
   );
 }
 
+// הכפתור עצמו שקוף ובגודל 24×24 לפחות (אזור-לחיצה, WCAG 2.5.8); המראה הגלוי
+// נמצא ב-span שבתוכו, כך שהגודל הנראה לא משתנה.
+const miniHitAreaStyle: React.CSSProperties = { minWidth: "24px", minHeight: "24px", padding: 0, margin: 0, background: "transparent", border: "none", display: "flex", alignItems: "center", justifyContent: "center" };
+
 function miniArrowStyle(disabled: boolean): React.CSSProperties {
-  return { width: "20px", height: "16px", borderRadius: "5px", background: "rgba(255,255,255,0.06)", border: `1px solid ${COLOR.cardBorder}`, color: disabled ? COLOR.textMuted : "#fff", fontSize: "9px", cursor: disabled ? "default" : "pointer", padding: 0 };
+  return { width: "20px", height: "16px", borderRadius: "5px", background: "rgba(255,255,255,0.06)", border: `1px solid ${COLOR.cardBorder}`, color: disabled ? COLOR.textMuted : "#fff", fontSize: "9px", display: "flex", alignItems: "center", justifyContent: "center" };
 }
 
 function EndpointPickerSheet({

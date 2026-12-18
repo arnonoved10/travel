@@ -26,3 +26,19 @@ body {
 [role="dialog"]:focus-visible {
   outline: none;
 }
+
+/* משתמשים שביקשו להפחית תנועה (הגדרת מערכת) — אנימציות ומעברים מתקצרים
+   כמעט לאפס וגלילה חלקה מבוטלת. ספינר-טעינה (data-essential-motion) הוא
+   חיווי חיוני ולכן מוחרג. */
+@media (prefers-reduced-motion: reduce) {
+  *:not([data-essential-motion]),
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -7,7 +7,8 @@ const AUTH_PATHS = ["/login", "/register"];
 // מסמכים משפטיים: פתוחים לכולם — גם לפני הרשמה וגם למשתמש מחובר.
 // /shared/<token>: טיול ששותף בקישור — לקריאה בלבד, נקרא רק דרך
 // get_shared_trip (security definer) לפי טוקן אקראי של 256 ביט.
-const OPEN_PATHS = ["/privacy", "/terms", "/shared"];
+// /api/csp-report: דיווחי אבטחה מהדפדפן — מגיעים גם לפני התחברות.
+const OPEN_PATHS = ["/privacy", "/terms", "/shared", "/api/csp-report"];
 
 function matchesAny(pathname: string, paths: string[]): boolean {
   return paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));

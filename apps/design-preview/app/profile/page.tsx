@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { useToast } from "../use-toast";
 import { ScreenShell, BottomNav, Card, DangerButton, ChevronIcon, COLOR, SPACE } from "../design-system";
 import { signOutCurrentUser } from "../auth-session";
 import { ProfileSection } from "../more/page";
@@ -20,13 +21,7 @@ const SETTINGS_LINKS = [
  */
 export default function ProfileScreen() {
   const router = useRouter();
-  const [toast, setToast] = useState<{ message: string } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  function showToast(message: string) {
-    if (timer.current) clearTimeout(timer.current);
-    setToast({ message });
-    timer.current = setTimeout(() => setToast(null), 4200);
-  }
+  const { toast, showToast } = useToast();
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   // התנתקות אמיתית מול Supabase. ה-proxy יזהה שאין יותר session ויחסום

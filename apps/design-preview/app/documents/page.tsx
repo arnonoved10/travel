@@ -1,7 +1,7 @@
 "use client";
 
 import { useSafeBack } from "../use-safe-back";
-import { useRef, useState } from "react";
+import { useToast } from "../use-toast";
 import { ScreenShell } from "../design-system";
 import { DocumentsSection } from "../more/page";
 import { ToastBar } from "../toast-bar";
@@ -10,13 +10,7 @@ import { ToastBar } from "../toast-bar";
  * העלאת-קובץ/שינוי-שם/מחיקה, זהה למקור). */
 export default function DocumentsScreen() {
   const goBack = useSafeBack();
-  const [toast, setToast] = useState<{ message: string; actionLabel?: string; onAction?: () => void } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  function showToast(message: string, actionLabel?: string, onAction?: () => void) {
-    if (timer.current) clearTimeout(timer.current);
-    setToast({ message, actionLabel, onAction });
-    timer.current = setTimeout(() => setToast(null), 4200);
-  }
+  const { toast, showToast } = useToast();
   return (
     <ScreenShell>
       <DocumentsSection onBack={() => goBack()} showToast={showToast} />

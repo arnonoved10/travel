@@ -232,7 +232,7 @@ export function AIAssistant() {
                   ))}
                 </div>
               ) : null}
-              {micError ? <div style={{ fontSize: "11.5px", color: COLOR.danger }}>{micError}</div> : null}
+              {micError ? <div role="alert" style={{ fontSize: "11.5px", color: COLOR.danger }}>{micError}</div> : null}
             </div>
 
             <div style={{ padding: SPACE.lg, display: "flex", flexDirection: "column", gap: SPACE.sm }}>

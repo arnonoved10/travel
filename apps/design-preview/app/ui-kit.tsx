@@ -3,6 +3,8 @@
 import { useDialog } from "./use-dialog";
 import { COLOR } from "./shared";
 import { useFieldAssociation } from "./field-a11y";
+import { useToastPause } from "./use-toast";
+import type { ToastState } from "./toast-controller";
 
 /** רכיבי-UI כלליים (חלונית תחתונה, שדה-טופס, כפתור-פעולה ברשימה, בוררת-
  * פילים) — משותפים לארנק ולמסך "עוד", כדי ששני המסכים ייראו אחידים בלי
@@ -94,18 +96,23 @@ export function ChevronIcon() {
     </svg>
   );
 }
-export function ToastView({ toast }: { toast: { message: string; actionLabel?: string; onAction?: () => void } | null }) {
-  if (!toast) return null;
+// המכל החיצוני (role="status") מרונדר תמיד — בלי טוסט הוא בגובה 0 — כדי
+// שקוראי-מסך יכריזו בעקביות על הודעה חדשה. ריחוף/פוקוס על הטוסט משהים את
+// ספירת-הזמן שלו (toast-controller.ts). המראה לא השתנה.
+export function ToastView({ toast }: { toast: ToastState | null }) {
+  const { setElement, onMouseEnter, onMouseLeave, onFocus, onBlur } = useToastPause<HTMLDivElement>(toast);
   return (
-    <div style={{ position: "fixed", insetInlineStart: "16px", insetInlineEnd: "16px", bottom: "calc(64px + 14px)", zIndex: 1600, display: "flex", justifyContent: "center" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", width: "100%", maxWidth: "460px", background: "rgba(15,22,42,0.97)", border: `1px solid ${COLOR.cardBorder}`, borderRadius: "14px", padding: "12px 16px", boxShadow: "0 10px 30px rgba(0,0,0,0.4)" }}>
-        <span style={{ fontSize: "13px", color: "#fff" }}>{toast.message}</span>
-        {toast.actionLabel ? (
-          <button type="button" onClick={toast.onAction} style={{ background: "none", border: "none", color: COLOR.purpleText, fontWeight: 800, fontSize: "13px", cursor: "pointer" }}>
-            {toast.actionLabel}
-          </button>
-        ) : null}
-      </div>
+    <div role="status" aria-live="polite" style={{ position: "fixed", insetInlineStart: "16px", insetInlineEnd: "16px", bottom: "calc(64px + 14px)", zIndex: 1600, display: "flex", justifyContent: "center" }}>
+      {toast ? (
+        <div ref={setElement} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave} onFocus={onFocus} onBlur={onBlur} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", width: "100%", maxWidth: "460px", background: "rgba(15,22,42,0.97)", border: `1px solid ${COLOR.cardBorder}`, borderRadius: "14px", padding: "12px 16px", boxShadow: "0 10px 30px rgba(0,0,0,0.4)" }}>
+          <span style={{ fontSize: "13px", color: "#fff" }}>{toast.message}</span>
+          {toast.actionLabel ? (
+            <button type="button" onClick={toast.onAction} style={{ background: "none", border: "none", color: COLOR.purpleText, fontWeight: 800, fontSize: "13px", cursor: "pointer" }}>
+              {toast.actionLabel}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

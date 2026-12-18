@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { SYNC_META_KEY, SYNC_STATE_KEY } from "../cloud-sync/keys";
 import { useEffect, useRef, useState } from "react";
@@ -471,7 +472,7 @@ const DOCUMENT_KIND_LABEL: Record<DocumentEntry["kind"], string> = {
   other: "אחר",
 };
 
-export function DocumentsSection({ onBack, showToast }: { onBack: () => void; showToast: (m: string, a?: string, cb?: () => void) => void }) {
+export function DocumentsSection({ onBack, showToast }: { onBack: () => void; showToast: (m: string, a?: string, cb?: () => void, onClose?: () => void) => void }) {
   const [hydrated, setHydrated] = useState(false);
   const [documents, setDocuments] = useState<DocumentEntry[]>([]);
   const [addOpen, setAddOpen] = useState(false);
@@ -505,12 +506,12 @@ export function DocumentsSection({ onBack, showToast }: { onBack: () => void; sh
         return arr;
       });
       pendingDelete.current = null;
-    });
-    // מוחקת גם את תמונת-המסמך עצמה מ-IndexedDB — מושהית עד אחרי חלון-הביטול
-    // (4200ms ב-showToast), כדי ש"בטל" ישחזר את התמונה במלואה, לא רק את הרשומה.
-    setTimeout(() => {
+    }, () => {
+      // מוחקת גם את תמונת-המסמך עצמה מ-IndexedDB — רק כשטוסט-"בטל" נסגר בלי
+      // ביטול (פג הזמן, כולל הארכה/השהיה, הוחלף או שהמסך ירד), כדי ש"בטל"
+      // ישחזר את התמונה במלואה, לא רק את הרשומה.
       if (pendingDelete.current?.doc.id === id) deleteImage(id).catch((err) => console.error("DocumentsSection.remove: deleteImage failed:", err));
-    }, 4300);
+    });
   }
 
   return (
@@ -1007,7 +1008,6 @@ export function HelpSection({ onBack, showToast }: { onBack: () => void; showToa
 // ============================== אודות ==============================
 
 export function AboutSection({ onBack }: { onBack: () => void }) {
-  const [openSheet, setOpenSheet] = useState<"privacy" | "terms" | null>(null);
   return (
     <>
       <SubHeader title="אודות" onBack={onBack} />
@@ -1015,35 +1015,29 @@ export function AboutSection({ onBack }: { onBack: () => void }) {
         <div style={{ fontSize: "20px", fontWeight: 800, color: "#fff" }}>TRIP MASTER</div>
         <div style={{ fontSize: "12px", color: COLOR.textSecondary, marginTop: "4px" }}>גרסת הדגמה (design-preview) 0.1.0</div>
       </Card>
-      <button type="button" onClick={() => setOpenSheet("privacy")} style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: "none", padding: 0, cursor: "pointer" }}>
+      <Link href="/privacy" style={{ display: "block", width: "100%", textDecoration: "none" }}>
         <Card style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <span style={{ fontSize: "13px", fontWeight: 700, color: "#fff" }}>מדיניות פרטיות</span>
           <ChevronIcon />
         </Card>
-      </button>
-      <button type="button" onClick={() => setOpenSheet("terms")} style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: "none", padding: 0, cursor: "pointer" }}>
+      </Link>
+      <Link href="/terms" style={{ display: "block", width: "100%", textDecoration: "none" }}>
         <Card style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <span style={{ fontSize: "13px", fontWeight: 700, color: "#fff" }}>תנאי שימוש</span>
           <ChevronIcon />
         </Card>
-      </button>
+      </Link>
       <Card>
         <div style={{ fontSize: "13px", fontWeight: 800, color: "#fff", marginBottom: "8px" }}>מקורות מידע בשימוש בהדגמה זו</div>
         <ul style={{ margin: 0, paddingInlineStart: "18px", fontSize: "11.5px", color: COLOR.textSecondary, lineHeight: 1.9 }}>
           <li>מזג אוויר: Open-Meteo (חינמי, ללא מפתח)</li>
           <li>שערי מטבע: בנק ישראל + Frankfurter (ECB)</li>
           <li>זיהוי טקסט בקבלות: Tesseract OCR (בשרת האפליקציה, חינמי); זיהוי חכם: Claude של Anthropic — רק אם הופעל בהגדרות</li>
-          <li>מפות ומיקום: OpenStreetMap (אריחי מפה + Nominatim לזיהוי מדינה לפי מיקום)</li>
+          <li>מפות ומיקום: OpenStreetMap (אריחי מפה + Nominatim לזיהוי מדינה לפי מיקום וחיפוש מקומות)</li>
+          <li>חיפוש מקומות, מזג אוויר וזיהוי מדינה עוברים דרך שרת האפליקציה, שמעביר לספקים רק את הנדרש (מיקום או טקסט החיפוש)</li>
         </ul>
       </Card>
 
-      {openSheet ? (
-        <Sheet title={openSheet === "privacy" ? "מדיניות פרטיות" : "תנאי שימוש"} onClose={() => setOpenSheet(null)}>
-          <div style={{ fontSize: "12px", color: COLOR.textSecondary, lineHeight: 1.8 }}>
-            זהו טקסט הדגמה בלבד (design-preview) ואינו מסמך משפטי אמיתי. הנתונים — יתרות, הוצאות, מסמכים ופרופיל — נשמרים באחסון המקומי של הדפדפן. הם נשלחים לשרת רק במקרים האלה: סנכרון וגיבוי בענן (אם מחוברים לחשבון), קישור שיתוף טיול שיצרתם, וזיהוי קבלה (בשרת האפליקציה, או אצל Anthropic אם הפעלתם זיהוי חכם בהגדרות). הנוסח המחייב מופיע במדיניות הפרטיות המלאה.
-          </div>
-        </Sheet>
-      ) : null}
     </>
   );
 }

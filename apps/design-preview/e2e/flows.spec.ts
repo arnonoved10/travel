@@ -31,7 +31,8 @@ test("הוספת הוצאה: נשמרת, מופיעה בהיסטוריה, ומח
   // אישור — נמחק גם מהמסך וגם מהאחסון
   page.once("dialog", (d) => d.accept());
   await del.click();
-  await expect(page.getByText(title)).toHaveCount(0);
+  // הודעת "בטל" (עד 8 שניות) מכילה את שם ההוצאה — בודקים רק את כפתור השורה ברשימה.
+  await expect(del).toHaveCount(0);
   const after = (await readStorage(page, "design-preview-wallet-expenses-v2")) as Array<{ title: string }>;
   expect(after.some((e) => e.title === title)).toBe(false);
 

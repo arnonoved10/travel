@@ -2,7 +2,7 @@
 
 import { useSafeBack } from "../use-safe-back";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useToast } from "../use-toast";
 import { ScreenShell, Card, COLOR, SPACE } from "../design-system";
 import { HelpSection, AboutSection } from "../more/page";
 import { ToastBar } from "../toast-bar";
@@ -11,13 +11,7 @@ import { ToastBar } from "../toast-bar";
  * ברצף באותו עמוד (השני בלי כותרת-משנה כפולה, ר' עריכה למטה). */
 export default function HelpScreen() {
   const goBack = useSafeBack();
-  const [toast, setToast] = useState<{ message: string } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  function showToast(message: string) {
-    if (timer.current) clearTimeout(timer.current);
-    setToast({ message });
-    timer.current = setTimeout(() => setToast(null), 4200);
-  }
+  const { toast, showToast } = useToast();
   return (
     <ScreenShell>
       <HelpSection onBack={() => goBack()} showToast={showToast} />

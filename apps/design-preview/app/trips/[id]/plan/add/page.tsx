@@ -18,6 +18,9 @@ const CATEGORIES: { key: TripActivity["category"]; label: string }[] = [
   { key: "אתר", label: "אתר" },
 ];
 
+const TITLE_ERROR = "יש להזין שם פעילות";
+const DATE_ERROR = "יש לבחור תאריך";
+
 function AddActivityForm() {
   const goBack = useSafeBack();
   const params = useParams<{ id: string }>();
@@ -78,8 +81,8 @@ function AddActivityForm() {
 
   async function handleSave() {
     if (submitLock.isLocked()) return; // לחיצה כפולה מהירה — לא שומרים פעמיים
-    if (!title.trim() || saving) return setError(title.trim() ? null : "יש להזין שם פעילות");
-    if (!date || !isValidISODate(date)) return setError("יש לבחור תאריך");
+    if (!title.trim() || saving) return setError(title.trim() ? null : TITLE_ERROR);
+    if (!date || !isValidISODate(date)) return setError(DATE_ERROR);
     if (!findAnyTrip(params.id)) return setError("הטיול לא נמצא — לא ניתן לשמור את הפעילות");
     setError(null);
     submitLock.lock();
@@ -118,7 +121,7 @@ function AddActivityForm() {
     <ScreenShell>
       <ScreenHeader title={editId ? "עריכת פעילות" : "הוספת פעילות"} />
       <Field label="שם הפעילות">
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="הכנס שם פעילות" style={inputStyle} />
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="הכנס שם פעילות" aria-invalid={error === TITLE_ERROR ? true : undefined} aria-describedby={error === TITLE_ERROR ? "activity-error" : undefined} style={inputStyle} />
       </Field>
       <div>
         <div style={{ fontSize: "12.5px", fontWeight: 600, color: COLOR.textSecondary, marginBottom: SPACE.sm }}>קטגוריה</div>
@@ -129,7 +132,7 @@ function AddActivityForm() {
         </div>
       </div>
       <Field label="תאריך">
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={inputStyle} />
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-invalid={error === DATE_ERROR ? true : undefined} aria-describedby={error === DATE_ERROR ? "activity-error" : undefined} style={inputStyle} />
       </Field>
       <div style={{ display: "flex", gap: SPACE.sm }}>
         <Field label="שעת התחלה">
@@ -145,7 +148,7 @@ function AddActivityForm() {
       <Field label="הערות">
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="הערות (אופציונלי)" style={textareaStyle} />
       </Field>
-      {error ? <div style={{ color: COLOR.danger, fontSize: "12.5px" }}>{error}</div> : null}
+      {error ? <div id="activity-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>{error}</div> : null}
       <PrimaryButton onClick={handleSave} disabled={saving}>{saving ? "מאתר מיקום..." : editId ? "עדכן פעילות" : "שמור פעילות"}</PrimaryButton>
     </ScreenShell>
   );
