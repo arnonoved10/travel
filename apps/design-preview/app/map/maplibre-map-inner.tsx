@@ -95,6 +95,13 @@ export function DesignPreviewMapLibre({
       zoom: start.zoom ?? 10,
       pitch,
       attributionControl: false,
+      // תוויות הפקדים בעברית (לקורא-מסך ולטולטיפ) במקום ברירת-המחדל באנגלית.
+      locale: {
+        "NavigationControl.ZoomIn": "התקרבות",
+        "NavigationControl.ZoomOut": "התרחקות",
+        "NavigationControl.ResetBearing": "איפוס כיוון לצפון",
+        "Map.Title": "מפה",
+      },
     });
     // רק זום (+/-), בלי מצפן/איפוס-הטיה — נמנע מכפילות מבלבלת מול כפתורי-
     // הפעולה הצפים בצד (מיקום/סינון/שכבות), לפי דרישה מפורשת.

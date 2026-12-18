@@ -61,7 +61,7 @@ export default function BookingsListScreen() {
                   <Card key={b.id} onClick={() => router.push(`/bookings/${b.id}`)} style={{ display: "flex", alignItems: "center", gap: SPACE.md, cursor: "pointer" }}>
                     <DocumentIcon color={COLOR.primaryLight} />
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: "14px", fontWeight: 700, color: COLOR.textPrimary }}>{b.title}</div>
+                      <div style={{ fontSize: "14px", fontWeight: 700, color: COLOR.textPrimary, overflowWrap: "anywhere" }}>{b.title}</div>
                       <div style={{ fontSize: "11px", color: COLOR.textSecondary }}>{fmt(b.checkIn)}</div>
                     </div>
                     <Badge tone={STATUS_BADGE[b.status].tone}>{STATUS_BADGE[b.status].label}</Badge>

@@ -30,9 +30,10 @@ import {
   removeStoredKey,
   type DocumentEntry,
   type ProfileInfo,
+  type WalletState,
 } from "../wallet-data";
 import { type WalletStore } from "../wallet-store";
-import { currentScopeTripId, resetAllTripScopedData } from "../trips-data";
+import { findAnyTrip, NO_ACTIVE_TRIP_ID, resetAllTripScopedData } from "../trips-data";
 import { putImage, deleteImage, clearAllImages, PROFILE_PHOTO_ID } from "../image-store";
 import { useStoredImage } from "../use-stored-image";
 import { CloudBackupRow } from "../cloud-sync/sync-status-row";
@@ -265,8 +266,44 @@ export function CurrenciesSection({ onBack, store }: { onBack: () => void; store
 // הוא תמונת-מצב חד-פעמית, לא state חי, ואין טעם להרכיב hook מלא בשבילו.
 // מקבל tripId מפורש מדף-העטיפה (backup/page.tsx, שכבר קורא currentScopeTripId
 // פעם אחת) — ר' הסבר ב-wallet-data.ts על מניעת מעגל-ייבוא.
+
+/** שחזור שממתין לאישור המשתמש (BUG-3): לפני התיקון השחזור נכתב מיד לטיול
+ * הפעיל, גם כשהגיבוי היה של טיול אחר — ודרס את הארנק שלו בלי שום שאלה. */
+interface PendingRestore {
+  state: WalletState;
+  /** null = גיבוי ישן, בלי מידע לאיזה טיול הוא שייך. */
+  backupTripId: string | null;
+  backupTripName: string | null;
+  /** הטיול שהגיבוי שייך אליו — רק אם הוא עדיין קיים במכשיר. */
+  backupTripExists: boolean;
+}
+
+function tripLabel(tripId: string): string {
+  if (tripId === NO_ACTIVE_TRIP_ID) return "ללא טיול פעיל";
+  return findAnyTrip(tripId)?.name ?? "טיול לא ידוע";
+}
+
+/** אילו נתונים של טיול-היעד יוחלפו — בדיוק לפי writeWalletStateToStorage:
+ * שותפים/החזרים/פיקדונות מוחלפים רק כשהגיבוי כולל אותם. */
+function replacedDataSummary(state: WalletState): string {
+  const parts = [
+    `יתרות (${state.balances.length})`,
+    `הוצאות (${state.expenses.length})`,
+    `כרטיסים (${state.cards.length})`,
+    `הוספות כסף (${state.additions.length})`,
+    `המרות (${state.conversions.length})`,
+  ];
+  if (state.companions) parts.push(`שותפים (${state.companions.length})`);
+  if (state.settlements) parts.push(`החזרים (${state.settlements.length})`);
+  if (state.deposits) parts.push(`פיקדונות (${state.deposits.length})`);
+  parts.push("מטבע בסיס ותקציב");
+  return parts.join(", ");
+}
+
 export function BackupSection({ onBack, showToast, tripId }: { onBack: () => void; showToast: (m: string) => void; tripId: string }) {
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingRestore | null>(null);
+  const [restoring, setRestoring] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -276,24 +313,43 @@ export function BackupSection({ onBack, showToast, tripId }: { onBack: () => voi
 
   async function handleBackup() {
     const state = await readWalletStateFromStorage(tripId);
-    downloadBlob(buildBackupBlob(state), `wallet-backup-${today()}.json`);
+    const trip = tripId === NO_ACTIVE_TRIP_ID ? null : findAnyTrip(tripId);
+    downloadBlob(buildBackupBlob(state, trip ? { id: trip.id, name: trip.name } : null), `wallet-backup-${today()}.json`);
     const now = new Date().toISOString();
     saveJSON(tripScopedKey(SK.lastBackupAt, tripId), now);
     setLastBackupAt(now);
     showToast("גיבוי נתוני הארנק נשמר בהצלחה");
   }
+  // שום דבר לא נכתב כאן — רק נבדק הקובץ ונפתח חלון-אישור. הכתיבה עצמה
+  // ב-confirmRestore, אחרי שהמשתמש בחר במפורש לאיזה טיול לשחזר.
   function handleRestore(file: File) {
     const reader = new FileReader();
-    reader.onload = async () => {
-      const parsed = parseBackupJSON(String(reader.result));
-      if (!parsed) {
-        showToast("קובץ הגיבוי אינו תקין — השחזור בוטל");
+    reader.onload = () => {
+      const result = parseBackupJSON(String(reader.result));
+      if (!result.ok) {
+        showToast(result.message);
         return;
       }
-      await writeWalletStateToStorage(parsed, tripId);
-      showToast("נתוני הארנק שוחזרו מהגיבוי בהצלחה");
+      setPending({
+        state: result.state,
+        backupTripId: result.tripId,
+        backupTripName: result.tripId ? (findAnyTrip(result.tripId)?.name ?? result.tripName) : result.tripName,
+        backupTripExists: result.tripId ? findAnyTrip(result.tripId) !== null : false,
+      });
     };
+    reader.onerror = () => showToast("לא ניתן היה לקרוא את קובץ הגיבוי — השחזור בוטל");
     reader.readAsText(file);
+  }
+  async function confirmRestore(targetTripId: string) {
+    if (!pending || restoring) return;
+    setRestoring(true);
+    try {
+      await writeWalletStateToStorage(pending.state, targetTripId);
+      showToast(`נתוני הארנק שוחזרו מהגיבוי לטיול "${tripLabel(targetTripId)}"`);
+    } finally {
+      setRestoring(false);
+      setPending(null);
+    }
   }
   async function handleReport() {
     const state = await readWalletStateFromStorage(tripId);
@@ -317,11 +373,91 @@ export function BackupSection({ onBack, showToast, tripId }: { onBack: () => voi
         שחזור נתוני הארנק
       </button>
       <div style={{ fontSize: "10.5px", color: COLOR.textMuted, marginTop: "-6px" }}>מחזיר את הארנק למצב ששמור בקובץ גיבוי קודם</div>
-      <input ref={fileRef} type="file" accept="application/json" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) handleRestore(f); e.target.value = ""; }} />
+      <input ref={fileRef} type="file" accept="application/json" data-testid="backup-restore-input" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) handleRestore(f); e.target.value = ""; }} />
       <button type="button" onClick={handleReport} style={{ padding: "13px", borderRadius: "12px", background: "rgba(138,90,223,0.16)", border: `1px solid ${COLOR.purple}45`, color: "#c9b3ff", fontSize: "14px", fontWeight: 800, cursor: "pointer" }}>
         ייצוא דוח הוצאות (CSV)
       </button>
+
+      {pending ? <RestoreConfirmSheet pending={pending} activeTripId={tripId} busy={restoring} onConfirm={confirmRestore} onClose={() => !restoring && setPending(null)} /> : null}
     </>
+  );
+}
+
+const sheetTextStyle: React.CSSProperties = { fontSize: "13px", color: COLOR.textSecondary, lineHeight: 1.6, marginBottom: "10px" };
+const sheetWarningStyle: React.CSSProperties = { fontSize: "12.5px", fontWeight: 700, color: COLOR.danger, background: "rgba(239,111,97,0.12)", border: `1px solid ${COLOR.danger}40`, borderRadius: "10px", padding: "10px 12px", lineHeight: 1.6, marginBottom: "10px" };
+const sheetPrimaryButtonStyle: React.CSSProperties = { width: "100%", padding: "13px", borderRadius: "12px", background: COLOR.purple, border: "none", color: "#fff", fontSize: "14px", fontWeight: 800, cursor: "pointer" };
+const sheetDangerButtonStyle: React.CSSProperties = { width: "100%", padding: "13px", borderRadius: "12px", background: "rgba(239,111,97,0.14)", border: `1px solid ${COLOR.danger}45`, color: COLOR.danger, fontSize: "14px", fontWeight: 800, cursor: "pointer" };
+const sheetCancelButtonStyle: React.CSSProperties = { width: "100%", padding: "13px", borderRadius: "12px", background: "rgba(255,255,255,0.06)", border: `1px solid ${COLOR.cardBorder}`, color: "#fff", fontSize: "14px", fontWeight: 800, cursor: "pointer" };
+
+/**
+ * חלון-אישור לשחזור. ארבעה מצבים:
+ * 1. הגיבוי שייך לטיול הפעיל — אישור רגיל שמפרט מה יוחלף.
+ * 2. הגיבוי שייך לטיול אחר שקיים — אזהרה; ברירת-המחדל (הכפתור הראשי) היא
+ *    לשחזר לטיול שאליו הגיבוי שייך. שחזור לטיול הפעיל אפשרי רק בכפתור אדום.
+ * 3. גיבוי ישן בלי מזהה-טיול — אזהרה שאי-אפשר לדעת למי הוא שייך.
+ * 4. הגיבוי שייך לטיול שכבר לא קיים — אזהרה, ואפשר לשחזר לטיול הפעיל:
+ *    הקובץ הוא אולי העותק היחיד של הנתונים, וחסימה הייתה משאירה אותם בלי
+ *    שום דרך לשחזר; יצירת טיול חדש אוטומטית לא אפשרית כי בקובץ אין תאריכים
+ *    ויעד. לכן ממליצים ליצור קודם טיול חדש ולשחזר אליו, בלי לחסום.
+ */
+function RestoreConfirmSheet({ pending, activeTripId, busy, onConfirm, onClose }: { pending: PendingRestore; activeTripId: string; busy: boolean; onConfirm: (tripId: string) => void; onClose: () => void }) {
+  const activeName = tripLabel(activeTripId);
+  const { backupTripId, backupTripName, backupTripExists } = pending;
+  const sameTrip = backupTripId !== null && backupTripId === activeTripId;
+  const otherExistingTrip = backupTripId !== null && !sameTrip && backupTripExists;
+  const missingTrip = backupTripId !== null && !sameTrip && !backupTripExists;
+  const replaced = replacedDataSummary(pending.state);
+
+  return (
+    <Sheet title="אישור שחזור גיבוי" onClose={onClose}>
+      <div data-testid="restore-confirm">
+        {otherExistingTrip ? (
+          <div role="alert" style={sheetWarningStyle}>
+            שימו לב: הגיבוי הזה שייך לטיול אחר — &quot;{backupTripName ?? "טיול אחר"}&quot;. הטיול הפעיל כרגע הוא &quot;{activeName}&quot;. שחזור לטיול הפעיל ימחק את נתוני הארנק שלו ויכניס במקומם את הנתונים של &quot;{backupTripName ?? "טיול אחר"}&quot;.
+          </div>
+        ) : null}
+        {missingTrip ? (
+          <div role="alert" style={sheetWarningStyle}>
+            שימו לב: הגיבוי הזה שייך לטיול &quot;{backupTripName ?? "לא ידוע"}&quot;, שכבר לא קיים במכשיר. אפשר לשחזר את הנתונים לטיול הפעיל &quot;{activeName}&quot; — הנתונים הנוכחיים שלו יוחלפו. כדי לא לדרוס טיול קיים, אפשר ליצור קודם טיול חדש, להפוך אותו לפעיל ולשחזר אליו.
+          </div>
+        ) : null}
+        {backupTripId === null ? (
+          <div role="alert" style={sheetWarningStyle}>
+            שימו לב: קובץ הגיבוי נוצר בגרסה ישנה, ואין בו מידע לאיזה טיול הוא שייך. ודאו שהוא אכן של הטיול &quot;{activeName}&quot; לפני השחזור.
+          </div>
+        ) : null}
+
+        {otherExistingTrip ? (
+          <div style={sheetTextStyle}>
+            בשחזור לטיול &quot;{backupTripName}&quot; יוחלפו הנתונים הבאים שלו: {replaced}. הטיול הפעיל &quot;{activeName}&quot; לא ישתנה. לא ניתן לבטל את השחזור.
+          </div>
+        ) : (
+          <div style={sheetTextStyle}>
+            השחזור ייכנס לטיול &quot;{activeName}&quot;. הנתונים הבאים שלו יוחלפו בנתונים מהגיבוי: {replaced}. לא ניתן לבטל את השחזור.
+          </div>
+        )}
+
+        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+          {otherExistingTrip ? (
+            <>
+              <button type="button" disabled={busy} onClick={() => onConfirm(backupTripId!)} style={sheetPrimaryButtonStyle}>
+                שחזור לטיול &quot;{backupTripName}&quot;
+              </button>
+              <button type="button" disabled={busy} onClick={() => onConfirm(activeTripId)} style={sheetDangerButtonStyle}>
+                שחזור בכל זאת לטיול הפעיל &quot;{activeName}&quot;
+              </button>
+            </>
+          ) : (
+            <button type="button" disabled={busy} onClick={() => onConfirm(activeTripId)} style={sameTrip ? sheetPrimaryButtonStyle : sheetDangerButtonStyle}>
+              שחזור לטיול &quot;{activeName}&quot;
+            </button>
+          )}
+          <button type="button" disabled={busy} onClick={onClose} style={sheetCancelButtonStyle}>
+            ביטול
+          </button>
+        </div>
+      </div>
+    </Sheet>
   );
 }
 

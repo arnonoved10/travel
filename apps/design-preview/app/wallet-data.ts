@@ -496,8 +496,15 @@ export interface WalletState {
   deposits?: Deposit[];
 }
 
-export function buildBackupBlob(state: WalletState): Blob {
-  const payload = { version: 2, ...state, exportedAt: new Date().toISOString() };
+/** לאיזה טיול שייך קובץ-הגיבוי — נשמר בקובץ כדי שהשחזור ידע לאן הנתונים
+ * שייכים, ולא ידרוס בשקט את הארנק של טיול אחר (BUG-3). */
+export interface BackupTripInfo {
+  id: string;
+  name: string;
+}
+
+export function buildBackupBlob(state: WalletState, trip?: BackupTripInfo | null): Blob {
+  const payload = { version: 3, ...state, tripId: trip?.id ?? null, tripName: trip?.name ?? null, exportedAt: new Date().toISOString() };
   return new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
 }
 
@@ -512,26 +519,212 @@ export function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-export function parseBackupJSON(raw: string): WalletState | null {
-  try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.balances) || !Array.isArray(parsed.expenses)) return null;
-    return {
-      balances: parsed.balances,
-      expenses: parsed.expenses,
-      cards: Array.isArray(parsed.cards) ? parsed.cards : [],
-      additions: Array.isArray(parsed.additions) ? parsed.additions : [],
-      conversions: Array.isArray(parsed.conversions) ? parsed.conversions : [],
-      receipts: parsed.receipts && typeof parsed.receipts === "object" ? parsed.receipts : {},
-      baseCurrency: typeof parsed.baseCurrency === "string" ? parsed.baseCurrency : "ILS",
-      budget: parsed.budget && typeof parsed.budget.amount === "number" && typeof parsed.budget.currency === "string" ? parsed.budget : null,
-      companions: Array.isArray(parsed.companions) ? parsed.companions : undefined,
-      settlements: Array.isArray(parsed.settlements) ? parsed.settlements : undefined,
-      deposits: Array.isArray(parsed.deposits) ? parsed.deposits : undefined,
+/** תאריך YYYY-MM-DD אמיתי (לא "2026-02-31" ולא "not-a-date"). */
+export function isValidISODate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number) as [number, number, number];
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+// ---------- בדיקת-תקינות לכל רשומה בקובץ-גיבוי (BUG-11) ----------
+// רשומה אחת עם סכום לא-מספרי / בלי מטבע / בלי תאריך הספיקה כדי שמסכי
+// הארנק יציגו NaN או יקרסו ("This page couldn't load"). כל רשומה נבדקת כאן
+// לפני שמשהו נכתב לאחסון.
+
+type Rec = Record<string, unknown>;
+const isObj = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+const isStr = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/** שדה אופציונלי: חסר/null, או מהסוג הנכון. */
+const optNum = (v: unknown) => v == null || isNum(v);
+const optStr = (v: unknown) => v == null || typeof v === "string";
+/** תאריך (או תאריך+שעה) שמתחיל ב-YYYY-MM-DD תקין. */
+const isDateLike = (v: unknown) => typeof v === "string" && isValidISODate(v.slice(0, 10));
+const PAYMENT_METHODS = Object.keys(PAYMENT_METHOD_LABEL);
+
+function isValidBalance(b: unknown): boolean {
+  return isObj(b) && isStr(b.code) && isNum(b.balance) && optNum(b.spent) && optStr(b.lastUpdated);
+}
+function isValidExpense(e: unknown): boolean {
+  if (!isObj(e)) return false;
+  if (!isStr(e.id) || typeof e.title !== "string" || !isStr(e.currency) || !isNum(e.amount) || !isDateLike(e.date)) return false;
+  if (typeof e.category !== "string" || typeof e.paymentMethod !== "string" || !PAYMENT_METHODS.includes(e.paymentMethod)) return false;
+  if (!optNum(e.tipAmount) || !optStr(e.time) || !optStr(e.cardId) || !optStr(e.receiptId) || !optStr(e.paidBy)) return false;
+  if (e.splitWith != null && !(Array.isArray(e.splitWith) && e.splitWith.every((x) => typeof x === "string"))) return false;
+  if (e.splitAmounts != null && !(isObj(e.splitAmounts) && Object.values(e.splitAmounts).every(isNum))) return false;
+  return true;
+}
+function isValidCard(c: unknown): boolean {
+  return isObj(c) && isStr(c.id) && typeof c.nickname === "string" && typeof c.last4 === "string" && isStr(c.currency) && optStr(c.issuer) && optStr(c.color) && optNum(c.feePercent) && optNum(c.creditLimit);
+}
+function isValidAddition(a: unknown): boolean {
+  return isObj(a) && isStr(a.id) && isStr(a.currency) && isNum(a.amount) && isDateLike(a.date) && typeof a.source === "string" && optStr(a.note);
+}
+function isValidConversion(c: unknown): boolean {
+  return (
+    isObj(c) &&
+    isStr(c.id) &&
+    isStr(c.fromCurrency) &&
+    isNum(c.fromAmount) &&
+    isStr(c.toCurrency) &&
+    isNum(c.toAmount) &&
+    isDateLike(c.dateTime) &&
+    optNum(c.effectiveRate) &&
+    optNum(c.fee) &&
+    optNum(c.marketRateAtTime)
+  );
+}
+function isValidCompanion(c: unknown): boolean {
+  return isObj(c) && isStr(c.id) && isStr(c.name);
+}
+function isValidSettlement(s: unknown): boolean {
+  return isObj(s) && isStr(s.id) && isStr(s.fromId) && isStr(s.toId) && isNum(s.amount) && isStr(s.currency) && isDateLike(s.date);
+}
+function isValidDeposit(d: unknown): boolean {
+  return (
+    isObj(d) &&
+    isStr(d.id) &&
+    typeof d.title === "string" &&
+    isNum(d.amount) &&
+    isStr(d.currency) &&
+    typeof d.paymentMethod === "string" &&
+    PAYMENT_METHODS.includes(d.paymentMethod) &&
+    isDateLike(d.dateGiven) &&
+    (d.status === "pending" || d.status === "returned")
+  );
+}
+
+/** שמות-תצוגה לסוגי הרשומות — להודעת-השגיאה למשתמש. */
+const BACKUP_SECTION_LABEL: Record<string, string> = {
+  balances: "יתרות",
+  expenses: "הוצאות",
+  cards: "כרטיסים",
+  additions: "הוספות כסף",
+  conversions: "המרות",
+  companions: "שותפים",
+  settlements: "החזרים",
+  deposits: "פיקדונות",
+  receipts: "קבלות",
+  budget: "תקציב",
+};
+
+export type BackupParseResult =
+  | {
+      ok: true;
+      state: WalletState;
+      /** null = גיבוי ישן שנוצר לפני ששמרנו לאיזה טיול הוא שייך. */
+      tripId: string | null;
+      tripName: string | null;
+      exportedAt: string | null;
+    }
+  | {
+      ok: false;
+      reason: "invalid-json" | "invalid-structure" | "invalid-records";
+      /** הודעה בעברית, מוכנה להצגה למשתמש. */
+      message: string;
+      /** רק ב-invalid-records: כמה רשומות פגומות, ובאילו סוגים. */
+      invalidCount?: number;
+      invalidSections?: string[];
     };
+
+/**
+ * קורא ובודק קובץ-גיבוי. **קובץ עם רשומה פגומה אחת נדחה כולו** (לא מסונן):
+ * שחזור מחליף את כל נתוני הארנק של הטיול, והיתרות בקובץ כבר כוללות את
+ * ההשפעה של כל ההוצאות/ההמרות/הפיקדונות — סינון חלק מהרשומות היה משחזר
+ * ארנק לא-עקבי (יתרה שלא מתאימה להוצאות) ומאבד נתונים בלי שהמשתמש יראה
+ * בדיוק מה. דחייה לא נוגעת בכלום, והנתונים הקיימים נשארים כמו שהם.
+ */
+export function parseBackupJSON(raw: string): BackupParseResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
   } catch {
-    return null;
+    return { ok: false, reason: "invalid-json", message: "קובץ הגיבוי אינו תקין — השחזור בוטל" };
   }
+  if (!isObj(parsed) || !Array.isArray(parsed.balances) || !Array.isArray(parsed.expenses)) {
+    return { ok: false, reason: "invalid-structure", message: "קובץ הגיבוי אינו תקין — השחזור בוטל" };
+  }
+
+  const p = parsed;
+  const optionalArray = (key: string) => (Array.isArray(p[key]) ? (p[key] as unknown[]) : undefined);
+  const sections: [key: string, list: unknown[] | undefined, valid: (r: unknown) => boolean][] = [
+    ["balances", p.balances as unknown[], isValidBalance],
+    ["expenses", p.expenses as unknown[], isValidExpense],
+    ["cards", optionalArray("cards"), isValidCard],
+    ["additions", optionalArray("additions"), isValidAddition],
+    ["conversions", optionalArray("conversions"), isValidConversion],
+    ["companions", optionalArray("companions"), isValidCompanion],
+    ["settlements", optionalArray("settlements"), isValidSettlement],
+    ["deposits", optionalArray("deposits"), isValidDeposit],
+  ];
+  let invalidCount = 0;
+  const invalidSections: string[] = [];
+  for (const [key, list, valid] of sections) {
+    if (!list) continue;
+    const bad = list.filter((r) => !valid(r)).length;
+    if (bad > 0) {
+      invalidCount += bad;
+      invalidSections.push(key);
+    }
+  }
+  // קבלות: מזהה → תמונה (data URL). ערך שאינו מחרוזת = רשומה פגומה.
+  let receipts: Record<string, string> = {};
+  if (p.receipts != null) {
+    if (!isObj(p.receipts)) {
+      invalidCount += 1;
+      invalidSections.push("receipts");
+    } else {
+      const bad = Object.values(p.receipts).filter((v) => typeof v !== "string").length;
+      if (bad > 0) {
+        invalidCount += bad;
+        invalidSections.push("receipts");
+      }
+      receipts = p.receipts as Record<string, string>;
+    }
+  }
+  // תקציב: null/חסר = אין תקציב. קיים אבל עם סכום לא-מספרי = פגום.
+  let budget: TripBudget | null = null;
+  if (p.budget != null) {
+    const b = p.budget;
+    if (isObj(b) && isNum(b.amount) && isStr(b.currency)) budget = { amount: b.amount, currency: b.currency };
+    else {
+      invalidCount += 1;
+      invalidSections.push("budget");
+    }
+  }
+  if (invalidCount > 0) {
+    const labels = invalidSections.map((k) => BACKUP_SECTION_LABEL[k] ?? k).join(", ");
+    return {
+      ok: false,
+      reason: "invalid-records",
+      message: `קובץ הגיבוי פגום: ${invalidCount === 1 ? "רשומה אחת אינה תקינה" : `${invalidCount} רשומות אינן תקינות`} (${labels}). השחזור בוטל ולא שונה דבר.`,
+      invalidCount,
+      invalidSections,
+    };
+  }
+
+  // spent/lastUpdated אופציונליים בבדיקה (גיבויים ישנים) — משלימים כאן.
+  const balances = (p.balances as CurrencyBalance[]).map((b) => ({ ...b, spent: isNum(b.spent) ? b.spent : 0, lastUpdated: typeof b.lastUpdated === "string" ? b.lastUpdated : "" }));
+  return {
+    ok: true,
+    state: {
+      balances,
+      expenses: p.expenses as Expense[],
+      cards: (optionalArray("cards") ?? []) as CreditCardInfo[],
+      additions: (optionalArray("additions") ?? []) as MoneyAddition[],
+      conversions: (optionalArray("conversions") ?? []) as ConversionRecord[],
+      receipts,
+      baseCurrency: isStr(p.baseCurrency) ? p.baseCurrency : "ILS",
+      budget,
+      companions: optionalArray("companions") as Companion[] | undefined,
+      settlements: optionalArray("settlements") as Settlement[] | undefined,
+      deposits: optionalArray("deposits") as Deposit[] | undefined,
+    },
+    tripId: isStr(p.tripId) ? p.tripId : null,
+    tripName: isStr(p.tripName) ? p.tripName : null,
+    exportedAt: typeof p.exportedAt === "string" ? p.exportedAt : null,
+  };
 }
 
 /** "סכום" = סכום ההוצאה המלא; "החלק שלי" = myShareOf (ר' split-logic.ts);
@@ -775,25 +968,105 @@ export function hotelNightsFromBookings(
 
 // ============================== קלט סכומים ==============================
 
+/** תקרת סכום לכל שדה-כסף — מעבר לזה זו כמעט תמיד טעות הקלדה, וסכום ענק
+ * גם שובר את פריסת המסכים. */
+export const MAX_AMOUNT = 1_000_000_000;
+
+type AmountParse =
+  | { ok: true; value: number }
+  | { ok: false; reason: "empty" | "exponent" | "invalid" }
+  | { ok: false; reason: "ambiguous"; options: [string, string] };
+
+/**
+ * פענוח טקסט-סכום. כללים:
+ * - רווחים/גרש (1 000 / 1'000) מוסרים.
+ * - פסיק ונקודה יחד: המפריד האחרון הוא העשרוני והשני מפריד-אלפים —
+ *   "1,234.56" (ישראל/ארה"ב) וגם "1.234,56" (אירופה) → 1234.56.
+ *   מפריד-האלפים חייב לבוא בקבוצות של 3 ספרות.
+ * - כמה מופעים של אותו מפריד ("12,345,678" / "1.234.567") — מפריד-אלפים.
+ * - מפריד יחיד ואחריו לא 3 ספרות ("1,5", "12.75") — נקודה עשרונית.
+ * - מפריד יחיד ואחריו בדיוק 3 ספרות ("1,500" / "1.500") — דו-משמעי
+ *   (1500 או 1.5?) ולכן נדחה, במקום לנחש ולשמור סכום גדול/קטן פי 1000.
+ * - כתיב מדעי ("1e3") נדחה עם סיבה משלו.
+ */
+function analyzeAmountText(input: string): AmountParse {
+  const t = input.trim().replace(/[\s\u00a0\u202f']/g, "");
+  if (!t) return { ok: false, reason: "empty" };
+  const neg = t.startsWith("-");
+  const body = neg ? t.slice(1) : t;
+  if (/^[\d.,]*\d[\d.,]*e[+-]?\d*$/i.test(body)) return { ok: false, reason: "exponent" };
+  if (!/^[\d.,]+$/.test(body) || !/\d/.test(body)) return { ok: false, reason: "invalid" };
+  const sign = neg ? "-" : "";
+  const done = (digits: string): AmountParse => {
+    const value = Number(sign + digits);
+    return Number.isFinite(value) ? { ok: true, value } : { ok: false, reason: "invalid" };
+  };
+  const commas = (body.match(/,/g) ?? []).length;
+  const dots = (body.match(/\./g) ?? []).length;
+  if (commas > 0 && dots > 0) {
+    const decIdx = Math.max(body.lastIndexOf(","), body.lastIndexOf("."));
+    const dec = body[decIdx]!;
+    const group = dec === "," ? "." : ",";
+    if ((dec === "," ? commas : dots) !== 1) return { ok: false, reason: "invalid" };
+    const intPart = body.slice(0, decIdx);
+    const frac = body.slice(decIdx + 1);
+    const groupRe = new RegExp(`^\\d{1,3}(\\${group}\\d{3})+$`);
+    if (!groupRe.test(intPart) || !/^\d*$/.test(frac)) return { ok: false, reason: "invalid" };
+    return done(`${intPart.split(group).join("")}.${frac || "0"}`);
+  }
+  if (commas + dots === 0) return done(body);
+  const sep = commas > 0 ? "," : ".";
+  if (commas + dots > 1) {
+    if (!new RegExp(`^\\d{1,3}(\\${sep}\\d{3})+$`).test(body)) return { ok: false, reason: "invalid" };
+    return done(body.split(sep).join(""));
+  }
+  const [intPart, frac] = body.split(sep) as [string, string];
+  // מפריד יחיד + בדיוק 3 ספרות: לפי המוסכמה בישראל — פסיק הוא מפריד-אלפים
+  // ("1,500" = 1500) ונקודה היא נקודה עשרונית ("1.500" = 1.5).
+  if (/^[1-9]\d{0,2}$/.test(intPart) && /^\d{3}$/.test(frac) && sep === ",") {
+    return done(`${intPart}${frac}`);
+  }
+  if (!intPart && !frac) return { ok: false, reason: "invalid" };
+  return done(`${intPart || "0"}.${frac || "0"}`);
+}
+
 /**
  * ממיר טקסט שהמשתמש הקליד בשדה-סכום למספר — במקום Number()/type="number":
  * שדה type="number" מחזיר "" על "1,5" (פסיק עשרוני, נפוץ במקלדות אירופיות)
- * וזה נשמר בשקט כ-0. כללים:
- * - רווחים/גרש (1 000 / 1'000) מוסרים.
- * - פסיק ונקודה יחד ("1,234.5") — הפסיק הוא מפריד-אלפים.
- * - פסיקים בקבוצות של 3 בלבד ("1,500", "12,345,678") — מפריד-אלפים
- *   (המוסכמה בישראל). כל פסיק אחר ("1,5", "12,75") — נקודה עשרונית.
- * - ריק או לא-חוקי → NaN (לא 0!), כך שבדיקות "> 0" / "isFinite" נכשלות כמו
- *   שצריך. מספר שהועבר כמו-שהוא מוחזר כמו-שהוא.
+ * וזה נשמר בשקט כ-0 (או ב-Chrome מוזן כ-15). הכללים — ר' analyzeAmountText.
+ * ריק, לא-חוקי או דו-משמעי → NaN (לא 0!), כך שבדיקות "> 0" / "isFinite"
+ * נכשלות כמו שצריך; את ההודעה למשתמש נותנת amountInputError.
+ * מספר שהועבר כמו-שהוא מוחזר כמו-שהוא.
  */
 export function parseAmountInput(input: string | number | null | undefined): number {
   if (typeof input === "number") return input;
   if (input == null) return NaN;
-  let t = String(input).trim().replace(/[\s\u00a0\u202f']/g, "");
-  if (!t) return NaN;
-  if (t.includes(",") && t.includes(".")) t = t.replace(/,/g, "");
-  else if (/^-?\d{1,3}(,\d{3})+$/.test(t)) t = t.replace(/,/g, "");
-  else if ((t.match(/,/g) ?? []).length === 1) t = t.replace(",", ".");
-  if (!/^-?(\d+\.?\d*|\.\d+)$/.test(t)) return NaN;
-  return Number(t);
+  const r = analyzeAmountText(String(input));
+  return r.ok ? r.value : NaN;
+}
+
+/** מספר שמור → טקסט לשדה-סכום (מילוי-מראש בעריכה). String(1.234) היה
+ * נדחה כדו-משמעי, אז מוסיפים 0 ("1.2340") כדי שהעריכה לא תיחסם. */
+export function amountToInput(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n)) return "";
+  const s = String(n);
+  return /^-?[1-9]\d{0,2}\.\d{3}$/.test(s) ? `${s}0` : s;
+}
+
+/**
+ * הודעת-שגיאה ברורה לשדה-סכום, או null אם הסכום תקין. ברירת המחדל: חובה,
+ * גדול מ-0 ועד MAX_AMOUNT. allowZero — לשדות כמו עמלה/טיפ (0 מותר).
+ */
+export function amountInputError(input: string | null | undefined, opts: { allowZero?: boolean } = {}): string | null {
+  const r = analyzeAmountText(String(input ?? ""));
+  if (!r.ok) {
+    if (r.reason === "empty") return opts.allowZero ? "יש להזין סכום (אפשר 0)" : "יש להזין סכום גדול מ-0";
+    if (r.reason === "exponent") return "יש להזין את הסכום בספרות רגילות, בלי האות e (למשל 1000)";
+    if (r.reason === "ambiguous") return `לא ברור אם הכוונה ל-${r.options[0]} או ל-${r.options[1]} — הקלידו ${r.options[0]} (בלי מפריד אלפים) או ${r.options[1]}`;
+    return "הסכום אינו מספר תקין — הקלידו ספרות בלבד, למשל 1500 או 12.50";
+  }
+  if (r.value < 0) return "הסכום לא יכול להיות שלילי";
+  if (r.value === 0 && !opts.allowZero) return "יש להזין סכום גדול מ-0";
+  if (r.value > MAX_AMOUNT) return `הסכום גדול מדי — המקסימום הוא ${MAX_AMOUNT.toLocaleString("en-US")}`;
+  return null;
 }

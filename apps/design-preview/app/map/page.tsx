@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSafeBack } from "../use-safe-back";
+import { useSubmitLock } from "../use-submit-lock";
 import { LEGACY_COLOR as COLOR, LegacyBottomNav as BottomNav, LEGACY_NAV_HEIGHT as NAV_HEIGHT } from "../route/legacy-shared";
 import {
   loadStops,
@@ -231,6 +232,8 @@ export default function MapPreviewScreen() {
   const [activeCategories, setActiveCategories] = useState<Set<NearbyPlace["category"] | UtilityPlaceCategory>>(new Set(["cafe", "restaurant", "attraction"]));
   const [openNowOnly, setOpenNowOnly] = useState(false);
   const [pendingPoiAdd, setPendingPoiAdd] = useState<NearbyPlace | null>(null);
+  // לחיצה כפולה על "הוספה ליום" לא תיצור שתי פעילויות; משתחרר בבחירת מקום חדש.
+  const poiAddLock = useSubmitLock();
   const [pendingUtilityView, setPendingUtilityView] = useState<UtilityPlace | null>(null);
 
   const [customMarkers, setCustomMarkers] = useState<CustomMarker[]>([]);
@@ -658,6 +661,7 @@ export default function MapPreviewScreen() {
     if (id?.startsWith("poi-")) {
       const place = recommendedPlaces.find((p) => `poi-${p.id}` === id);
       if (place) {
+        poiAddLock.release();
         setPendingPoiAdd(place);
         return;
       }
@@ -688,7 +692,7 @@ export default function MapPreviewScreen() {
   }
 
   function handleAddPoiAsActivity() {
-    if (!pendingPoiAdd || !singleSelectedDay) return;
+    if (!pendingPoiAdd || !singleSelectedDay || !poiAddLock.lock()) return;
     const place = pendingPoiAdd;
     saveActivity(scopedTripId, singleSelectedDay, {
       id: nextId("act"),

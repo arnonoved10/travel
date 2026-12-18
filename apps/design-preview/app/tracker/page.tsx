@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ScreenShell, ScreenHeader, Card, Badge, PrimaryButton, COLOR, SPACE } from "../design-system";
-import { loadJSON, saveJSON, nextId, formatMoney, tripScopedKey } from "../wallet-data";
+import { loadJSON, saveJSON, nextId, formatMoney, tripScopedKey, parseAmountInput, amountInputError } from "../wallet-data";
 import { currentScopeTripId } from "../trips-data";
 import { TripSwitcherPill } from "../trip-switcher";
 
@@ -54,9 +54,10 @@ export default function PersonalTrackerScreen() {
 
   function addEntry(key: keyof TrackerState) {
     const label = newLabel[key]?.trim();
-    const amount = Number(newAmount[key]);
     if (!label) return setErrors((p) => ({ ...p, [key]: { field: "label", message: "יש להזין תיאור" } }));
-    if (!(amount > 0)) return setErrors((p) => ({ ...p, [key]: { field: "amount", message: "יש להזין סכום גדול מ-0" } }));
+    const amountError = amountInputError(newAmount[key]);
+    if (amountError) return setErrors((p) => ({ ...p, [key]: { field: "amount", message: amountError } }));
+    const amount = parseAmountInput(newAmount[key]);
     setErrors((p) => ({ ...p, [key]: undefined }));
     const entry: TrackerEntry = { id: nextId("trk"), date: new Date().toISOString().slice(0, 16).replace("T", " "), label, amount, currency: "EUR" };
     persist({ ...state, [key]: [...state[key], entry] });
@@ -81,7 +82,7 @@ export default function PersonalTrackerScreen() {
           <div style={{ display: "flex", flexDirection: "column", gap: SPACE.xs, marginBottom: SPACE.sm }}>
             {state[sec.key].map((entry) => (
               <div key={entry.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "12px", gap: SPACE.xs }}>
-                <span style={{ color: COLOR.textSecondary, flex: 1, minWidth: 0 }}>
+                <span style={{ color: COLOR.textSecondary, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
                   {entry.date} · {entry.label}
                 </span>
                 <span style={{ color: COLOR.textPrimary, fontWeight: 600, whiteSpace: "nowrap" }}>{formatMoney(entry.amount, entry.currency)}</span>
@@ -104,6 +105,7 @@ export default function PersonalTrackerScreen() {
                 if (errors[sec.key]) setErrors((p) => ({ ...p, [sec.key]: undefined }));
               }}
               placeholder="תיאור"
+              maxLength={80}
               aria-label={`תיאור — ${sec.label}`}
               aria-invalid={errors[sec.key]?.field === "label" ? true : undefined}
               aria-describedby={errors[sec.key] ? `tracker-error-${sec.key}` : undefined}
@@ -117,7 +119,8 @@ export default function PersonalTrackerScreen() {
               }}
               onFocus={(e) => e.target.select()}
               placeholder="€"
-              type="number"
+              type="text"
+              inputMode="decimal"
               aria-label={`סכום באירו — ${sec.label}`}
               aria-invalid={errors[sec.key]?.field === "amount" ? true : undefined}
               aria-describedby={errors[sec.key] ? `tracker-error-${sec.key}` : undefined}

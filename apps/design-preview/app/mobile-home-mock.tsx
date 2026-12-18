@@ -8,7 +8,8 @@ import { signOutCurrentUser, useCurrentUser } from "./auth-session";
 import { getDemoCurrencyRatesAction, geocodeQueryAction, type DemoWeatherResult, type DemoCurrencyResult } from "./actions";
 import { fetchWeather } from "./weather-client";
 import { useWalletStore } from "./wallet-store";
-import { formatMoney, today, loadJSON, saveJSON, SK, primaryCountryForCurrency, allCategories, addCustomCategory, categoryColor, LOCAL_DATA_CHANGED_EVENT, type DocumentEntry } from "./wallet-data";
+import { useSubmitLock } from "./use-submit-lock";
+import { formatMoney, parseAmountInput, amountInputError, today, loadJSON, saveJSON, SK, primaryCountryForCurrency, allCategories, addCustomCategory, categoryColor, LOCAL_DATA_CHANGED_EVENT, type DocumentEntry } from "./wallet-data";
 import { CurrencyPickerButton } from "./pickers";
 import { activeTrip, tripProgress as computeTripProgressFor, type DemoTrip } from "./trips-data";
 import { loadStops, countDatesWithoutActivity, firstDateWithoutActivity, cityForDate, activitiesForDate, type TripActivity } from "./trip-content";
@@ -588,13 +589,17 @@ function buildWalletGridCells(walletStore: ReturnType<typeof useWalletStore>): W
 function WalletCurrencyStack({ walletStore }: { walletStore: ReturnType<typeof useWalletStore> }) {
   const [addingFor, setAddingFor] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
+  const [amountError, setAmountError] = useState<string | null>(null);
+  const submitLock = useSubmitLock();
   if (!walletStore.hydrated) return <div style={{ fontSize: "11px", color: COLOR.textMuted }}>טוען...</div>;
   const cells = buildWalletGridCells(walletStore);
 
   function handleAdd() {
-    const n = Number(amount);
-    if (!addingFor || !(n > 0)) return;
-    walletStore.addMoney(addingFor, n, "cash_from_home", today(), "");
+    if (!addingFor || submitLock.isLocked()) return;
+    const err = amountInputError(amount);
+    if (err) return setAmountError(err);
+    submitLock.lock();
+    walletStore.addMoney(addingFor, parseAmountInput(amount), "cash_from_home", today(), "");
     setAddingFor(null);
     setAmount("");
   }
@@ -609,6 +614,8 @@ function WalletCurrencyStack({ walletStore }: { walletStore: ReturnType<typeof u
             onClick={() => {
               setAddingFor(cell.label);
               setAmount("");
+              setAmountError(null);
+              submitLock.release();
             }}
             style={{
               display: "flex",
@@ -635,20 +642,31 @@ function WalletCurrencyStack({ walletStore }: { walletStore: ReturnType<typeof u
         <BottomSheetPanel title={`הוספת כסף ל-${addingFor}`} onClose={() => setAddingFor(null)}>
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             <input
-              type="number"
+              type="text"
+              inputMode="decimal"
               aria-label={`סכום להוספה ל-${addingFor}`}
+              aria-invalid={amountError ? true : undefined}
+              aria-describedby={amountError ? "home-add-money-error" : undefined}
               autoFocus
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => {
+                setAmount(e.target.value);
+                setAmountError(null);
+              }}
               onFocus={(e) => e.target.select()}
               placeholder="0"
               style={{ width: "100%", padding: "12px", borderRadius: "12px", background: "#0e1930", border: `1px solid ${COLOR.cardBorder}`, color: "#fff", fontSize: "20px", fontWeight: 800, textAlign: "center" }}
             />
+            {amountError ? (
+              <div id="home-add-money-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>
+                {amountError}
+              </div>
+            ) : null}
             <button
               type="button"
               onClick={handleAdd}
-              disabled={!(Number(amount) > 0)}
-              style={{ padding: "13px", borderRadius: "12px", background: Number(amount) > 0 ? COLOR.purple : "rgba(255,255,255,0.08)", border: "none", color: "#fff", fontSize: "14.5px", fontWeight: 800, cursor: Number(amount) > 0 ? "pointer" : "default" }}
+              disabled={!amount.trim()}
+              style={{ padding: "13px", borderRadius: "12px", background: amount.trim() ? COLOR.purple : "rgba(255,255,255,0.08)", border: "none", color: "#fff", fontSize: "14.5px", fontWeight: 800, cursor: amount.trim() ? "pointer" : "default" }}
             >
               הוספת כסף
             </button>
@@ -2646,7 +2664,8 @@ export function MobileHomeMock() {
                 <div style={{ borderTop: `1px solid ${COLOR.cardBorder}`, marginTop: "8px", paddingTop: "8px" }}>
                   <div style={{ fontSize: "9.5px", fontWeight: 700, color: COLOR.textMuted, marginBottom: "5px" }}>מחשבון חופשי</div>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     aria-label="סכום לחישוב חופשי"
                     value={customAmount}
                     onChange={(e) => setCustomAmount(e.target.value)}
@@ -2671,7 +2690,7 @@ export function MobileHomeMock() {
                     <CurrencyPickerButton selectedCode={customTo.toUpperCase()} onSelect={(code) => setCustomTo(code.toLowerCase() as CurrencyCode)} options={ALL_CURRENCIES.map((c) => c.toUpperCase())} />
                   </div>
                   <div dir="ltr" style={{ fontSize: "11px", fontWeight: 800, color: COLOR.turquoise, fontVariantNumeric: "tabular-nums", wordBreak: "break-word", marginTop: "5px", textAlign: "right" }}>
-                    {(Number(customAmount) || 0).toLocaleString()} {customFrom.toUpperCase()} = {convert(Number(customAmount) || 0, customFrom, customTo).toLocaleString(undefined, { maximumFractionDigits: 2 })} {customTo.toUpperCase()}
+                    {(parseAmountInput(customAmount) || 0).toLocaleString()} {customFrom.toUpperCase()} = {convert(parseAmountInput(customAmount) || 0, customFrom, customTo).toLocaleString(undefined, { maximumFractionDigits: 2 })} {customTo.toUpperCase()}
                   </div>
                 </div>
 

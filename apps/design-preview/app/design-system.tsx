@@ -43,7 +43,7 @@ export const AI_BUTTON_SIZE = 52;
 
 export function ScreenShell({ children, noBottomPad = false }: { children: ReactNode; noBottomPad?: boolean }) {
   return (
-    <div
+    <main
       style={{
         width: "100%",
         minHeight: "100vh",
@@ -66,7 +66,7 @@ export function ScreenShell({ children, noBottomPad = false }: { children: React
       >
         {children}
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -116,10 +116,32 @@ export function PageTitle({ title, right }: { title: string; right?: ReactNode }
 
 // ============================== רכיבים ==============================
 
+const INTERACTIVE_INSIDE = "a[href],button,input,select,textarea,[role=button],[tabindex]:not([tabindex='-1'])";
+function markClickableCard(el: HTMLDivElement | null) {
+  if (!el) return;
+  if (el.querySelector(INTERACTIVE_INSIDE)) el.removeAttribute("role");
+  else el.setAttribute("role", "button");
+}
+
 export function Card({ children, style, onClick }: { children: ReactNode; style?: CSSProperties; onClick?: () => void }) {
   return (
     <div
       onClick={onClick}
+      // כרטיס לחיץ נגיש גם במקלדת (Enter/רווח) ולקורא-מסך, בלי לשנות את המראה.
+      // role="button" רק כשאין בתוכו כפתורים/קישורים (אסור כפתור בתוך כפתור).
+      ref={onClick ? markClickableCard : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.target !== e.currentTarget) return;
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
       style={{
         background: COLOR.card,
         border: `1px solid ${COLOR.border}`,

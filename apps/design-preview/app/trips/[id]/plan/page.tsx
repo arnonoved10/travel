@@ -10,7 +10,7 @@ import type { DemoWeatherResult } from "../../../actions";
 import { fetchWeather, destinationHour, destinationTime } from "../../../weather-client";
 import { resolvePlaceCoords } from "../../../place-weather";
 import { tripPlaceFor } from "../../../trip-place";
-import { today, LOCAL_DATA_CHANGED_EVENT } from "../../../wallet-data";
+import { today, isValidISODate, LOCAL_DATA_CHANGED_EVENT } from "../../../wallet-data";
 
 const CATEGORY_LABEL: Record<TripActivity["category"], string> = { אתר: "אתר היסטורי", אוכל: "קולינרי", קניות: "שופינג", טיול: "סיור עירוני", עוד: "פעילות" };
 
@@ -277,7 +277,11 @@ function DailyPlanContent() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
   const search = useSearchParams();
-  const [date, setDate] = useState(search.get("day") || today());
+  // ?day= שאינו תאריך אמיתי (למשל "not-a-date") מטופל כאילו לא הגיע יום
+  // בכלל — אחרת המסך הציג "Invalid Date" ו-NaN. ר' האפקט למטה.
+  const dayParam = search.get("day");
+  const hasValidDay = isValidISODate(dayParam);
+  const [date, setDate] = useState(hasValidDay ? dayParam : today());
   const [activities, setActivities] = useState<TripActivity[]>([]);
   // city מתחיל ריק ולא cityForDate(date) ישירות בגוף-הרנדור בכוונה: זו
   // קריאה ל-localStorage, שלא קיים בצד-השרת (SSR) — קריאה ישירה ברנדור
@@ -310,7 +314,7 @@ function DailyPlanContent() {
     // לא נמצא בכלל בטווח התאריכים של הטיול (טיול עתידי/היסטורי) — עוברים
     // ליום הראשון של הטיול, אחרת הרצועה החדשה (שמכסה רק את טווח הטיול)
     // הייתה נטענת בלי שום כפתור מסומן כ"נבחר".
-    if (loaded && !search.get("day") && (date < loaded.startDate || date > loaded.endDate)) setDate(loaded.startDate);
+    if (loaded && !hasValidDay && (date < loaded.startDate || date > loaded.endDate)) setDate(loaded.startDate);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.id]);
 

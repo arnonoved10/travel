@@ -42,6 +42,9 @@ function toIsoWithTimezoneOffset(localTime: string): string {
 
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 דקות — תחזית לא משתנה כל שנייה; מצמצם עומס על ה-API החינמי וקריאות כפולות (current+hourly+daily לאותו מיקום בפועל מגיעים באותה תגובה).
 
+/** תקרת רשומות במטמון לכל מופע שרת (ר' docs/review-2026-12/security.md, M1). */
+export const MAX_CACHE_ENTRIES = 500;
+
 function weatherCacheKey(query: WeatherQuery): string {
   // מעוגל ל-2 ספרות (~1.1 ק"מ) — מספיק לתחזית, מגדיל משמעותית את שיעור ה-cache hit.
   return `${query.lat.toFixed(2)},${query.lng.toFixed(2)},${query.timezone ?? "auto"}`;
@@ -61,10 +64,35 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
   // כדי שבדיקות עם providers נפרדים יישארו מבודדות זו מזו.
   private cache = new Map<string, { promise: Promise<OpenMeteoResponse>; cachedAt: number }>();
 
+  /** גודל המטמון כרגע — לבדיקות. */
+  get cacheSize(): number {
+    return this.cache.size;
+  }
+
+  /**
+   * מטמון חסום: קודם נמחקות רשומות שפג תוקפן, ואם עדיין מעל התקרה — הישנות
+   * ביותר בסדר השימוש (LRU). בלי זה כל קואורדינטה חדשה נשמרה לתמיד (תחזית
+   * של 16 יום לכל רשומה) והזיכרון של מופע השרת גדל בלי גבול.
+   */
+  private pruneCache(): void {
+    if (this.cache.size <= MAX_CACHE_ENTRIES) return;
+    const now = Date.now();
+    for (const [key, entry] of this.cache) {
+      if (now - entry.cachedAt >= CACHE_TTL_MS) this.cache.delete(key);
+    }
+    for (const key of this.cache.keys()) {
+      if (this.cache.size <= MAX_CACHE_ENTRIES) break;
+      this.cache.delete(key);
+    }
+  }
+
   private fetchOpenMeteo(query: WeatherQuery): Promise<OpenMeteoResponse> {
     const key = weatherCacheKey(query);
     const cached = this.cache.get(key);
     if (cached && Date.now() - cached.cachedAt < CACHE_TTL_MS) {
+      // LRU: רשומה שנקראה עוברת לסוף ה-Map (סדר ההכנסה), כך שנמחקות קודם הישנות.
+      this.cache.delete(key);
+      this.cache.set(key, cached);
       return cached.promise;
     }
 
@@ -90,7 +118,9 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
     })();
 
     const entry = { promise, cachedAt: Date.now() };
+    this.cache.delete(key);
     this.cache.set(key, entry);
+    this.pruneCache();
     // כל כשל (גם שגיאת-רשת/JSON, לא רק !ok) — לא נשאר בקאש: אחרת הבטחה
     // דחויה הייתה מוגשת לכל הקריאות לאותו מיקום עד תום ה-TTL.
     promise.catch(() => {

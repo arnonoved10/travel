@@ -1,5 +1,7 @@
 "use server";
 
+import { getAuthorizedUserId } from "../lib/auth-guard";
+
 /**
  * שכבת-החיבור לעוזר ה-AI — קיימת ואמיתית בפרמטרים/טיפוסים שלה, אבל אינה
  * מחוברת לשום מודל-שפה בפועל (אין ANTHROPIC_API_KEY או שירות-AI מוגדר
@@ -27,6 +29,11 @@ export interface AssistantResponse {
 }
 
 export async function askAssistantAction(_message: string, _attachments: AssistantAttachment[]): Promise<AssistantResponse> {
+  // כמו כל שאר פעולות השרת: בלי משתמש מחובר — אין שירות (גם כשה-proxy מדולג).
+  // כשיחובר מודל אמיתי, צריך להוסיף כאן גם הגבלת קצב (lib/rate-limit.ts) ובדיקת אורך.
+  if (!(await getAuthorizedUserId())) {
+    return { ok: false, error: "יש להתחבר כדי להשתמש בעוזר." };
+  }
   return {
     ok: false,
     error: "עוזר ה-AI אינו מחובר כרגע למודל שפה אמיתי. הממשק, ההרשאות (מצלמה/מיקרופון), צירוף-קבצים וזרימת האישור מוכנים — נדרש לחבר שירות AI אמיתי כדי לקבל תשובות בפועל.",

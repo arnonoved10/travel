@@ -1,3 +1,4 @@
+import "server-only";
 import type { OcrProvider } from "./types";
 import { isClaudeOcrConfigured } from "./config";
 import { claudeOcrProvider } from "./claude-provider";

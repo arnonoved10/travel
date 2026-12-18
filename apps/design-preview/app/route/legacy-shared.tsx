@@ -214,7 +214,8 @@ const LEGACY_NAV_ITEMS = [
 
 export function LegacyBottomNav({ active }: { active: "home" | "route" | "planner" | "map" | "wallet" | "expenses" | "more" }) {
   return (
-    <div
+    <nav
+      aria-label="ניווט ראשי"
       style={{
         position: "fixed",
         insetInlineStart: 0,
@@ -241,6 +242,7 @@ export function LegacyBottomNav({ active }: { active: "home" | "route" | "planne
           <Link
             key={item.key}
             href={item.href}
+            aria-current={isActive ? "page" : undefined}
             style={{
               display: "flex",
               flexDirection: "column",
@@ -274,7 +276,7 @@ export function LegacyBottomNav({ active }: { active: "home" | "route" | "planne
           </Link>
         );
       })}
-    </div>
+    </nav>
   );
 }
 

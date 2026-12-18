@@ -231,6 +231,9 @@ export type ShareResult = { ok: true; link: ShareLink | null } | { ok: false; me
 function fail(err: unknown, prefix: string): ShareResult {
   console.error(prefix, err);
   const detail = err instanceof Error ? err.message : String(err);
+  if (detail.includes("dp_quota_exceeded")) {
+    return { ok: false, message: "הגעת למספר המרבי של קישורי שיתוף פעילים (50). כדי ליצור קישור חדש, בטל קישור ישן באחד הטיולים." };
+  }
   return { ok: false, message: `${prefix} (${detail})` };
 }
 

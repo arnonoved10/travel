@@ -20,3 +20,22 @@ test("חלון בחירת מטבע נשלט במקלדת", async ({ page }) => {
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
 });
+
+/** חלון בתוך חלון: Escape סוגר רק את הפנימי, והפוקוס חוזר לכפתור שבתוך החלון החיצוני. */
+test("חלון בתוך חלון: הפוקוס חוזר לכפתור שבחלון החיצוני", async ({ page }) => {
+  await seedTrip(page);
+  await page.goto("/route");
+  await page.getByRole("button", { name: "עריכת רומא" }).click();
+  const outer = page.getByRole("dialog", { name: "עריכת תחנה" });
+  await expect(outer).toBeVisible();
+
+  const countryButton = outer.getByTestId("stop-country");
+  await countryButton.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(2);
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(outer).toBeVisible();
+  await expect(countryButton).toBeFocused();
+});

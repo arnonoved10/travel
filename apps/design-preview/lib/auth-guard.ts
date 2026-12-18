@@ -30,21 +30,5 @@ export async function getAuthorizedUserId(): Promise<string | null> {
   }
 }
 
-const rateBuckets = new Map<string, number[]>();
-
-/**
- * הגבלת קצב פשוטה בזיכרון השרת (חלון נע). על Vercel כל מופע שרת מחזיק
- * מונה משלו, כך שזו הגבלה "רכה" — מספיקה כדי לעצור לולאה או שימוש לרעה
- * ממשתמש בודד, לא תחליף ל-rate limit מבוזר.
- */
-export function isRateLimited(key: string, maxCalls: number, windowMs: number): boolean {
-  const now = Date.now();
-  const recent = (rateBuckets.get(key) ?? []).filter((t) => now - t < windowMs);
-  if (recent.length >= maxCalls) {
-    rateBuckets.set(key, recent);
-    return true;
-  }
-  recent.push(now);
-  rateBuckets.set(key, recent);
-  return false;
-}
+// הגבלת הקצב עברה ל-lib/rate-limit.ts (קובץ טהור, נבדק ביחידה). ייצוא חוזר לתאימות.
+export { isRateLimited, isUserRateLimited } from "./rate-limit";

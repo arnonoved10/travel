@@ -1,6 +1,7 @@
 "use server";
 
-import { getAuthorizedUserId } from "../../lib/auth-guard";
+import { getAuthorizedUserId, isUserRateLimited } from "../../lib/auth-guard";
+import { clampRadiusMultiplier, filterAllowed, formatCoord, isValidLat, isValidLng } from "../../lib/input-validation";
 
 /**
  * מקומות-שירות אמיתיים (חניה/דלק/כספומט/בית-מרקחת/טעינת-רכב-חשמלי) דרך
@@ -45,6 +46,8 @@ const OVERPASS_QUERY: Record<UtilityPlaceCategory, string> = {
   toilets: `node["amenity"="toilets"](around:{r},{lat},{lon});`,
 };
 
+const UTILITY_CATEGORIES = Object.keys(OVERPASS_QUERY) as UtilityPlaceCategory[];
+
 const CATEGORY_TAG_MATCH: Record<UtilityPlaceCategory, string> = {
   parking: "parking",
   fuel: "fuel",
@@ -58,11 +61,19 @@ const CATEGORY_TAG_MATCH: Record<UtilityPlaceCategory, string> = {
  * נדיב-אך-סופי, כי Overpass החינמי-משותף לפעמים לא עונה בכלל תחת עומס —
  * עדיף רשימה ריקה על תקיעה של דקות. */
 export async function nearbyUtilityPlacesAction(lat: number, lon: number, categories: UtilityPlaceCategory[], radiusMultiplier = 1): Promise<UtilityPlace[]> {
-  if (categories.length === 0) return [];
-  if (!(await getAuthorizedUserId())) return [];
+  // בדיקת קלט בזמן ריצה (הטיפוסים קיימים רק ב-TypeScript): כל ערך שנכנס
+  // לטקסט שאילתת Overpass הוא מספר בטווח, קטגוריה מרשימת היתר או רדיוס מוגבל.
+  if (!isValidLat(lat) || !isValidLng(lon)) return [];
+  const safeCategories = filterAllowed(categories, UTILITY_CATEGORIES, UTILITY_CATEGORIES.length);
+  if (safeCategories.length === 0) return [];
+  const multiplier = clampRadiusMultiplier(radiusMultiplier);
+  const userId = await getAuthorizedUserId();
+  if (!userId || isUserRateLimited("overpass", userId)) return [];
   try {
-    const query = `[out:json][timeout:10];(${categories
-      .map((c) => OVERPASS_QUERY[c].replace(/{lat}/g, String(lat)).replace(/{lon}/g, String(lon)).replace(/{r}/g, String(Math.round(BASE_RADIUS_M[c] * radiusMultiplier))))
+    const latText = formatCoord(lat);
+    const lonText = formatCoord(lon);
+    const query = `[out:json][timeout:10];(${safeCategories
+      .map((c) => OVERPASS_QUERY[c].replace(/{lat}/g, latText).replace(/{lon}/g, lonText).replace(/{r}/g, String(Math.round(BASE_RADIUS_M[c] * multiplier))))
       .join("")});out center 60;`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);

@@ -1,10 +1,13 @@
 "use client";
 
+import { useSubmitLock } from "../../../../use-submit-lock";
 import { useEffect, useState, Suspense } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ScreenShell, ScreenHeader, Field, PrimaryButton, IconPill, inputStyle, textareaStyle, COLOR, SPACE, PinIcon, SuitcaseIcon, DocumentIcon } from "../../../../design-system";
+import { useParams, useSearchParams } from "next/navigation";
+import { useSafeBack } from "../../../../use-safe-back";
+import { ScreenShell, ScreenHeader, Card, Field, PrimaryButton, IconPill, inputStyle, textareaStyle, COLOR, SPACE, PinIcon, SuitcaseIcon, DocumentIcon } from "../../../../design-system";
 import { saveActivity, deleteActivity, findActivity, loadStops, type TripActivity } from "../../../../trip-content";
-import { nextId, today } from "../../../../wallet-data";
+import { nextId, today, isValidISODate } from "../../../../wallet-data";
+import { findAnyTrip, type DemoTrip } from "../../../../trips-data";
 import { geocodeQueryAction } from "../../../../actions";
 
 const CATEGORIES: { key: TripActivity["category"]; label: string }[] = [
@@ -16,13 +19,18 @@ const CATEGORIES: { key: TripActivity["category"]; label: string }[] = [
 ];
 
 function AddActivityForm() {
-  const router = useRouter();
+  const goBack = useSafeBack();
   const params = useParams<{ id: string }>();
   const search = useSearchParams();
   const editId = search.get("id");
   // תאריך ניתן-לעריכה: ברירת-המחדל היא היום שממנו הגענו (?day=), ובעריכה —
-  // התאריך השמור של הפעילות; שינוי מעביר את הפעילות ליום אחר.
-  const [date, setDate] = useState(() => search.get("day") || today());
+  // התאריך השמור של הפעילות; שינוי מעביר את הפעילות ליום אחר. ?day= שאינו
+  // תאריך אמיתי (למשל "not-a-date") לא נכנס לשדה — אחרת הוא נשמר כמפתח-יום
+  // שבור; במקומו היום, או היום הראשון של הטיול (ר' האפקט למטה).
+  const dayParam = search.get("day");
+  const [date, setDate] = useState(() => (isValidISODate(dayParam) ? dayParam : today()));
+  // undefined = עוד לא נטען (localStorage זמין רק אחרי mount), null = לא קיים.
+  const [trip, setTrip] = useState<DemoTrip | null | undefined>(undefined);
   const [originalDate, setOriginalDate] = useState<string | null>(null);
   // הפעילות המקורית בעריכה — כדי לשמר שדות שאין להם שדה בטופס (למשל order,
   // סדר-ביקור ידני מגרירה/מיטוב), ולא לבנות את האובייקט מחדש ולאבד אותם.
@@ -35,7 +43,18 @@ function AddActivityForm() {
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const submitLock = useSubmitLock();
   const [existingLatLon, setExistingLatLon] = useState<{ lat?: number; lon?: number }>({});
+
+  // טיול שלא קיים: לא מציגים טופס ולא מאפשרים שמירה — אחרת הפעילות נשמרת
+  // תחת מפתח של טיול שאין לו שום מסך שמציג אותו.
+  useEffect(() => {
+    const loaded = findAnyTrip(params.id);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
+    setTrip(loaded);
+    if (loaded && !editId && !isValidISODate(dayParam) && (today() < loaded.startDate || today() > loaded.endDate)) setDate(loaded.startDate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.id]);
 
   // עריכה (לא רק הוספה): אם הגענו עם ?id=, טוענים את הפעילות הקיימת
   // ושומרים תחת אותו id — לפני התיקון הזה "עריכת פעילות" יצרה בטעות
@@ -58,9 +77,12 @@ function AddActivityForm() {
   }, [editId, params.id]);
 
   async function handleSave() {
+    if (submitLock.isLocked()) return; // לחיצה כפולה מהירה — לא שומרים פעמיים
     if (!title.trim() || saving) return setError(title.trim() ? null : "יש להזין שם פעילות");
-    if (!date) return setError("יש לבחור תאריך");
+    if (!date || !isValidISODate(date)) return setError("יש לבחור תאריך");
+    if (!findAnyTrip(params.id)) return setError("הטיול לא נמצא — לא ניתן לשמור את הפעילות");
     setError(null);
+    submitLock.lock();
     setSaving(true);
     // מאתרים קואורדינטות אמיתיות למיקום (על בסיס העיר של התחנה שהיום הזה
     // שייך אליה, כדי לא לבלבל בין מקומות באותו שם) — רק אם הוזן מיקום
@@ -79,7 +101,17 @@ function AddActivityForm() {
     const base: Partial<TripActivity> = existingActivity ? { ...existingActivity } : {};
     if (originalDate && originalDate !== date) delete base.order;
     saveActivity(params.id, date, { ...base, id: editId ?? nextId("act"), time, durationLabel: duration, title: title.trim(), category, location, notes, lat, lon });
-    router.back();
+    goBack();
+  }
+
+  if (trip === undefined) return null;
+  if (trip === null) {
+    return (
+      <ScreenShell>
+        <ScreenHeader title={editId ? "עריכת פעילות" : "הוספת פעילות"} />
+        <Card style={{ textAlign: "center", color: COLOR.textSecondary }}>הטיול לא נמצא</Card>
+      </ScreenShell>
+    );
   }
 
   return (

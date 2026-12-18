@@ -7,6 +7,7 @@ import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client-eager";
 import { COLOR, FONT, SPACE, RADIUS, Card, Field, PrimaryButton, ScreenShell } from "../design-system";
 import { PasswordField, authInputStyle } from "../auth-fields";
+import { safeInternalPath } from "../safe-redirect";
 
 function LoginForm() {
   const router = useRouter();
@@ -40,10 +41,8 @@ function LoginForm() {
       // next נשמר ע"י ה-proxy כשהוא חסם ניסיון כניסה למסך מוגן. נקרא
       // מ-window ולא ב-useSearchParams במכוון: ה-hook הזה מכריח את כל
       // הטופס לרינדור בצד-לקוח, והמסך היה מגיע ריק מהשרת עד שה-JS נטען.
-      const next = new URLSearchParams(window.location.search).get("next");
-      // רק נתיב פנימי: "//evil.com" או "/\evil.com" הם כתובות חיצוניות בעיני הדפדפן.
-      const isSafeInternalPath = !!next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\");
-      router.push(isSafeInternalPath ? next : "/");
+      // רק נתיב פנימי — ר' safeInternalPath (חוסם גם "/%09/evil.com").
+      router.push(safeInternalPath(new URLSearchParams(window.location.search).get("next")));
       router.refresh();
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "שגיאה לא צפויה בהתחברות");

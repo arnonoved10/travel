@@ -18,7 +18,8 @@ import {
   type Booking,
   type FlightStatus,
 } from "../../bookings-data";
-import { formatMoney, defaultCurrencyPriority, type PaymentMethod } from "../../wallet-data";
+import { formatMoney, defaultCurrencyPriority, type PaymentMethod, parseAmountInput, amountInputError, amountToInput } from "../../wallet-data";
+import { useSubmitLock } from "../../use-submit-lock";
 import { CurrencyPickerButton } from "../../pickers";
 import { useWalletStore } from "../../wallet-store";
 import { ToastBar } from "../../toast-bar";
@@ -56,11 +57,19 @@ export default function BookingDetailsScreen() {
 
   function handleDelete() {
     if (!booking) return;
-    if (!confirm(`למחוק לצמיתות את ההזמנה "${booking.title}"? לא ניתן לבטל פעולה זו.`)) return;
+    // פיקדון שעוד לא הוחזר לא נמחק עם ההזמנה: הכסף עדיין אצל המלון/ההשכרה.
+    // הוא מתנתק מההזמנה ונשאר ברשימת הפיקדונות עד שיסומן "הוחזר".
+    const pendingDeposits = store.deposits.filter((d) => d.bookingId === booking.id && d.status === "pending");
+    const depositNote =
+      pendingDeposits.length > 0
+        ? `\n\nלהזמנה יש ${pendingDeposits.length === 1 ? "פיקדון שעוד לא הוחזר" : `${pendingDeposits.length} פיקדונות שעוד לא הוחזרו`} (${pendingDeposits.map((d) => formatMoney(d.amount, d.currency)).join(", ")}). ${pendingDeposits.length === 1 ? "הוא יישאר" : "הם יישארו"} ברשימת הפיקדונות בארנק עד שתסמנו שהוחזר.`
+        : "";
+    if (!confirm(`למחוק לצמיתות את ההזמנה "${booking.title}"? לא ניתן לבטל פעולה זו.${depositNote}`)) return;
     // מחיקת הזמנת-מלון מוחקת גם את ההוצאה שנוצרה אוטומטית ממחיר המלון שלה
     // (אם יש) — אחרת נשארת הוצאה "יתומה" בארנק בלי הזמנה מקושרת.
     const linkedExpense = store.expenses.find((e) => e.bookingId === booking.id);
     if (linkedExpense) store.deleteExpense(linkedExpense.id);
+    store.unlinkDepositsFromBooking(booking.id);
     deleteBooking(booking.id);
     router.push("/bookings");
   }
@@ -97,8 +106,8 @@ export default function BookingDetailsScreen() {
       ) : null}
 
       <Card>
-        <div style={{ fontSize: "15px", fontWeight: 700, color: COLOR.textPrimary, marginBottom: SPACE.sm }}>{booking.title}</div>
-        {booking.address ? <div style={{ fontSize: "12px", color: COLOR.textSecondary, marginBottom: SPACE.sm }}>{booking.address}</div> : null}
+        <div style={{ fontSize: "15px", fontWeight: 700, color: COLOR.textPrimary, marginBottom: SPACE.sm, minWidth: 0, overflowWrap: "anywhere" }}>{booking.title}</div>
+        {booking.address ? <div style={{ fontSize: "12px", color: COLOR.textSecondary, marginBottom: SPACE.sm, minWidth: 0, overflowWrap: "anywhere" }}>{booking.address}</div> : null}
         <Row label="תאריך הגעה" value={fmt(booking.checkIn)} />
         {booking.checkOut ? <Row label="תאריך עזיבה" value={fmt(booking.checkOut)} /> : null}
         {booking.guests ? <Row label="אורחים" value={String(booking.guests)} /> : null}
@@ -126,7 +135,7 @@ export default function BookingDetailsScreen() {
                 <Card key={d.id}>
                   <div onClick={() => router.push(`/wallet/deposit/new?edit=${d.id}`)} style={{ cursor: "pointer" }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                      <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary }}>{d.title}</span>
+                      <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary, minWidth: 0, overflowWrap: "anywhere" }}>{d.title}</span>
                       <span style={{ fontSize: "14px", fontWeight: 700, color: COLOR.textPrimary }}>
                         <Money text={formatMoney(d.amount, d.currency)} />
                       </span>
@@ -203,7 +212,7 @@ function EditBookingSheet({ booking, onClose, onSave }: { booking: Booking; onCl
   const [phone, setPhone] = useState(booking.phone ?? "");
   // מחיר-מלון אמיתי (סכום+מטבע+אמצעי-תשלום), ניתן-לעריכה גם כאן — לא רק
   // ביצירה — לפי אותו עיקרון "תמיד עריכה, לא משהו קבוע".
-  const [hotelAmount, setHotelAmount] = useState(booking.hotelPriceAmount != null ? String(booking.hotelPriceAmount) : "");
+  const [hotelAmount, setHotelAmount] = useState(booking.hotelPriceAmount != null ? amountToInput(booking.hotelPriceAmount) : "");
   const [hotelCurrency, setHotelCurrency] = useState(booking.hotelPriceCurrency ?? (store.hydrated ? store.localCurrency.currencyCode : "usd"));
   const [hotelMethod, setHotelMethod] = useState<PaymentMethod>(booking.hotelPriceMethod ?? "cash");
   // לפי העיקרון "תמיד עריכה, לא משהו קבוע" — גם השדות החדשים (שעת-איסוף/
@@ -223,7 +232,13 @@ function EditBookingSheet({ booking, onClose, onSave }: { booking: Booking; onCl
   const endDateMode = bookingEditEndDateMode(booking, isRoundTrip);
   const endDateLabel = bookingEndDateLabel(booking.category, isRoundTrip, endDateMode);
   const datesError = bookingDatesError(booking.category, isRoundTrip, checkIn, checkOut, endDateMode);
-  const canSave = title.trim().length > 0 && !datesError;
+  // מחיר ריק = הסרת המחיר (מותר). מחיר לא-תקין/שלילי חוסם שמירה — אחרת נשמר
+  // בשקט "בלי מחיר" וההוצאה המקושרת נמחקת.
+  const hotelAmountError = booking.category === "hotel" && hotelAmount.trim() ? amountInputError(hotelAmount) : null;
+  const hotelPrice = booking.category === "hotel" && hotelAmount.trim() && !hotelAmountError ? parseAmountInput(hotelAmount) : undefined;
+  const formError = !title.trim() ? "יש להזין כותרת להזמנה" : datesError || (hotelAmountError ? `מחיר המלון: ${hotelAmountError}` : null);
+  const canSave = !formError;
+  const submitLock = useSubmitLock();
 
   const dialogRef = useDialog(onClose);
   return (
@@ -232,10 +247,10 @@ function EditBookingSheet({ booking, onClose, onSave }: { booking: Booking; onCl
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={"עריכת ההזמנה"} tabIndex={-1} style={{ position: "relative", width: "100%", maxWidth: "480px", background: "#0e1930", borderTop: "1px solid rgba(120,150,200,0.2)", borderTopLeftRadius: "20px", borderTopRightRadius: "20px", padding: "16px", maxHeight: "85vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: SPACE.md }}>
         <div style={{ fontSize: "15px", fontWeight: 800, color: "#f4f6fb" }}>עריכת פרטי ההזמנה</div>
         <Field label="כותרת">
-          <input value={title} onChange={(e) => setTitle(e.target.value)} style={inputStyle} />
+          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} style={inputStyle} />
         </Field>
         <Field label="כתובת (לא חובה)">
-          <input value={address} onChange={(e) => setAddress(e.target.value)} style={inputStyle} />
+          <input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={200} style={inputStyle} />
         </Field>
         <div style={{ display: "flex", gap: SPACE.sm }}>
           <div style={{ flex: 1 }}>
@@ -260,7 +275,7 @@ function EditBookingSheet({ booking, onClose, onSave }: { booking: Booking; onCl
               <div style={{ width: "120px", flexShrink: 0 }}>
                 <CurrencyPickerButton selectedCode={hotelCurrency} onSelect={setHotelCurrency} priorityCodes={defaultCurrencyPriority(store.hydrated ? store.localCurrency.currencyCode : undefined)} />
               </div>
-              <input type="number" value={hotelAmount} onChange={(e) => setHotelAmount(e.target.value)} onFocus={(e) => e.target.select()} placeholder="סכום" style={{ ...inputStyle, flex: 1, textAlign: "left" }} />
+              <input type="text" inputMode="decimal" aria-label="מחיר המלון" aria-invalid={hotelAmountError ? true : undefined} aria-describedby={hotelAmountError ? "booking-edit-error" : undefined} value={hotelAmount} onChange={(e) => setHotelAmount(e.target.value)} onFocus={(e) => e.target.select()} placeholder="סכום" style={{ ...inputStyle, flex: 1, minWidth: 0, textAlign: "left" }} />
             </div>
             <div style={{ display: "flex", gap: SPACE.sm, marginTop: SPACE.sm }}>
               <button
@@ -281,11 +296,11 @@ function EditBookingSheet({ booking, onClose, onSave }: { booking: Booking; onCl
           </Field>
         ) : (
           <Field label="סכום כולל (לא חובה)">
-            <input value={totalPrice} onChange={(e) => setTotalPrice(e.target.value)} placeholder="לדוגמה: ₪1,850" style={inputStyle} />
+            <input value={totalPrice} onChange={(e) => setTotalPrice(e.target.value)} maxLength={40} placeholder="לדוגמה: ₪1,850" style={inputStyle} />
           </Field>
         )}
         <Field label="טלפון (לא חובה)">
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} style={inputStyle} />
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} style={inputStyle} />
         </Field>
 
         {booking.category === "transport" ? (
@@ -316,7 +331,7 @@ function EditBookingSheet({ booking, onClose, onSave }: { booking: Booking; onCl
             <div style={{ display: "flex", gap: SPACE.sm }}>
               <div style={{ flex: 1 }}>
                 <Field label="מספר טיסה (לא חובה)">
-                  <input value={flightNumber} onChange={(e) => setFlightNumber(e.target.value)} placeholder="לדוגמה: LY 082" style={inputStyle} />
+                  <input value={flightNumber} onChange={(e) => setFlightNumber(e.target.value)} maxLength={20} placeholder="לדוגמה: LY 082" style={inputStyle} />
                 </Field>
               </div>
               <div style={{ flex: 1 }}>
@@ -331,15 +346,16 @@ function EditBookingSheet({ booking, onClose, onSave }: { booking: Booking; onCl
           </>
         ) : null}
 
-        {!title.trim() || datesError ? (
-          <div role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>
-            {!title.trim() ? "יש להזין כותרת להזמנה" : datesError}
+        {formError ? (
+          <div id="booking-edit-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>
+            {formError}
           </div>
         ) : null}
         <PrimaryButton
           disabled={!canSave}
           onClick={() =>
             canSave &&
+            submitLock.lock() &&
             onSave({
               title: title.trim(),
               address: address.trim() || undefined,
@@ -354,9 +370,9 @@ function EditBookingSheet({ booking, onClose, onSave }: { booking: Booking; onCl
               flightNumber: booking.category === "flight" && flightNumber.trim() ? flightNumber.trim() : undefined,
               departTime: booking.category === "flight" && departTime ? departTime : undefined,
               flightStatus: booking.category === "flight" ? flightStatus : undefined,
-              hotelPriceAmount: booking.category === "hotel" && Number(hotelAmount) > 0 ? Number(hotelAmount) : undefined,
-              hotelPriceCurrency: booking.category === "hotel" && Number(hotelAmount) > 0 ? hotelCurrency : undefined,
-              hotelPriceMethod: booking.category === "hotel" && Number(hotelAmount) > 0 ? hotelMethod : undefined,
+              hotelPriceAmount: hotelPrice != null && hotelPrice > 0 ? hotelPrice : undefined,
+              hotelPriceCurrency: hotelPrice != null && hotelPrice > 0 ? hotelCurrency : undefined,
+              hotelPriceMethod: hotelPrice != null && hotelPrice > 0 ? hotelMethod : undefined,
             })
           }
         >

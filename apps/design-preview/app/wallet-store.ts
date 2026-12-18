@@ -41,6 +41,15 @@ import { putImage, deleteImage } from "./image-store";
 // הוצאה ששילם שותף (לא אני) לא יוצאת מהארנק/מהכרטיס שלי — החוב כלפיו
 // מחושב במסך "שותפים וחלוקת הוצאות", לא ביתרות.
 
+// מחיקה ממסך-עריכה שעובר מיד למסך אחר: ה-hook של המסך הקודם כבר לא קיים
+// כשהודעת "בטל" אמורה להופיע, אז הרשומה שנמחקה "עוברת" (משתנה-מודול, נשמר
+// בין מסכים בניווט פנימי) ל-useWalletStore הבא שנטען, שמציג את ההודעה.
+type CarriedUndo =
+  | { tripId: string; at: number; kind: "conversion"; record: ConversionRecord; index: number }
+  | { tripId: string; at: number; kind: "deposit"; deposit: Deposit; index: number };
+let carriedUndo: CarriedUndo | null = null;
+const CARRIED_UNDO_MAX_AGE_MS = 4000;
+
 /**
  * Hook משותף לכל מסכי-הארנק החדשים (16-21) — חילוץ מדויק (לא שכתוב) של
  * הלוגיקה העסקית שכבר הייתה קיימת ב-wallet/page.tsx הישן (תג-אחד לפני
@@ -367,17 +376,25 @@ export function useWalletStore() {
     showToast("ההמרה עודכנה");
     return true;
   }
-  function deleteConversion(id: string) {
+  /** carryToNextScreen: המסך שמוחק עובר מיד למסך אחר (unmount) — ההודעה
+   * עם "בטל" מועברת למסך הבא דרך carriedUndo (ר' למעלה), כדי שלא תאבד. */
+  function deleteConversion(id: string, opts?: { carryToNextScreen?: boolean }) {
     const idx = conversions.findIndex((c) => c.id === id);
     if (idx === -1) return;
     const record = conversions[idx]!;
-    pendingDeleteConversion.current = { record, index: idx };
     setConversions((prev) => prev.filter((c) => c.id !== id));
     applyDeltas(conversionBalanceDeltas(record, -1));
+    if (opts?.carryToNextScreen) carriedUndo = { tripId, at: Date.now(), kind: "conversion", record, index: idx };
+    showConversionUndoToast(record, idx);
+  }
+  function showConversionUndoToast(record: ConversionRecord, index: number) {
+    pendingDeleteConversion.current = { record, index };
     showToast(`ההמרה ל-${currencyMeta(record.toCurrency).name} נמחקה`, "בטל", () => {
       const pending = pendingDeleteConversion.current;
       if (!pending) return;
+      pendingDeleteConversion.current = null;
       setConversions((prev) => {
+        if (prev.some((c) => c.id === pending.record.id)) return prev;
         const arr = [...prev];
         arr.splice(pending.index, 0, pending.record);
         return arr;
@@ -506,19 +523,25 @@ export function useWalletStore() {
     applyDeltas(depositBalanceDeltas(deposit, -1));
     showToast(`הפיקדון "${deposit.title}" סומן כהוחזר`);
   }
-  function deleteDeposit(id: string) {
+  function deleteDeposit(id: string, opts?: { carryToNextScreen?: boolean }) {
     const idx = deposits.findIndex((d) => d.id === id);
     if (idx === -1) return;
     const deposit = deposits[idx]!;
-    pendingDeleteDeposit.current = { deposit, index: idx };
     setDeposits((prev) => prev.filter((d) => d.id !== id));
     // רק אם הפיקדון עדיין "תקוע" (pending) יש להחזיר את ההשפעה על הארנק —
     // אם כבר סומן כהוחזר, ההשפעה כבר בוטלה קודם ואין מה להפוך שוב.
     applyDeltas(depositBalanceDeltas(deposit, -1));
+    if (opts?.carryToNextScreen) carriedUndo = { tripId, at: Date.now(), kind: "deposit", deposit, index: idx };
+    showDepositUndoToast(deposit, idx);
+  }
+  function showDepositUndoToast(deposit: Deposit, index: number) {
+    pendingDeleteDeposit.current = { deposit, index };
     showToast(`הפיקדון "${deposit.title}" נמחק`, "בטל", () => {
       const pending = pendingDeleteDeposit.current;
       if (!pending) return;
+      pendingDeleteDeposit.current = null;
       setDeposits((prev) => {
+        if (prev.some((d) => d.id === pending.deposit.id)) return prev;
         const arr = [...prev];
         arr.splice(pending.index, 0, pending.deposit);
         return arr;
@@ -526,6 +549,11 @@ export function useWalletStore() {
       applyDeltas(depositBalanceDeltas(pending.deposit));
       setToast(null);
     });
+  }
+  /** מחיקת הזמנה: הפיקדונות שלה מתנתקים ממנה ונשארים פעילים (לא נמחקים) —
+   * הכסף עדיין אצל המלון/חברת ההשכרה גם אם רשומת ההזמנה נמחקה. */
+  function unlinkDepositsFromBooking(bookingId: string) {
+    setDeposits((prev) => (prev.some((d) => d.bookingId === bookingId) ? prev.map((d) => (d.bookingId === bookingId ? { ...d, bookingId: undefined } : d)) : prev));
   }
   function saveCard(card: Omit<CreditCardInfo, "id">, existingId?: string) {
     if (existingId) {
@@ -579,6 +607,19 @@ export function useWalletStore() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [balances, baseCurrency, rates.data]);
 
+  // מחיקה שבוצעה במסך שעבר מיד למסך הזה — מציגים כאן את ההודעה עם "בטל".
+  // "בטל" מחזיר את הרשומה למצב של המסך הזה (שנטען מהאחסון אחרי המחיקה).
+  useEffect(() => {
+    if (!hydrated) return;
+    const carried = carriedUndo;
+    if (!carried || carried.tripId !== tripId) return;
+    carriedUndo = null;
+    if (Date.now() - carried.at > CARRIED_UNDO_MAX_AGE_MS) return;
+    if (carried.kind === "conversion") showConversionUndoToast(carried.record, carried.index);
+    else showDepositUndoToast(carried.deposit, carried.index);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
+
   return {
     tripId,
     hydrated,
@@ -622,6 +663,7 @@ export function useWalletStore() {
     updateDeposit,
     markDepositReturned,
     deleteDeposit,
+    unlinkDepositsFromBooking,
     saveCard,
     setPrimaryCard,
     deleteCard,

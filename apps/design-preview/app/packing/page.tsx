@@ -89,7 +89,7 @@ export default function PackingListScreen() {
         return (
           <div key={cat.key}>
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: SPACE.sm }}>
-              <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary }}>{cat.label}</span>
+              <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary, minWidth: 0, overflowWrap: "anywhere" }}>{cat.label}</span>
               <span style={{ fontSize: "12px", color: catDone === cat.items.length && cat.items.length > 0 ? COLOR.success : COLOR.warning }}>
                 {catDone} / {cat.items.length}
               </span>
@@ -100,7 +100,7 @@ export default function PackingListScreen() {
                   {/* padding+margin שליליים: כל גובה-השורה לחיץ (לא רק ה-checkbox של 13px) בלי לשנות את המראה */}
                   <label style={{ display: "flex", alignItems: "center", gap: SPACE.sm, flex: 1, minWidth: 0, cursor: "pointer", padding: "9px 0", margin: "-9px 0" }}>
                     <input type="checkbox" checked={item.done} onChange={() => toggle(cat.key, item.id)} />
-                    <span style={{ fontSize: "12.5px", color: item.done ? COLOR.textSecondary : COLOR.textPrimary, textDecoration: item.done ? "line-through" : "none" }}>{item.label}</span>
+                    <span style={{ fontSize: "12.5px", color: item.done ? COLOR.textSecondary : COLOR.textPrimary, textDecoration: item.done ? "line-through" : "none", minWidth: 0, overflowWrap: "anywhere" }}>{item.label}</span>
                     {item.done ? <CheckIcon size={14} /> : null}
                   </label>
                   <button
@@ -127,6 +127,7 @@ export default function PackingListScreen() {
             if (newItemError) setNewItemError(null);
           }}
           placeholder="פריט חדש"
+          maxLength={80}
           aria-label="פריט חדש"
           aria-invalid={newItemError ? true : undefined}
           aria-describedby={newItemError ? "packing-new-item-error" : undefined}

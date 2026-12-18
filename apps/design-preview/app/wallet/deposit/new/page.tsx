@@ -2,10 +2,12 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ScreenShell, ScreenHeader, PillTabs, Field, PrimaryButton, inputStyle, textareaStyle, COLOR, SPACE } from "../../../design-system";
+import { ScreenShell, ScreenHeader, PillTabs, Field, PrimaryButton, Card, inputStyle, textareaStyle, COLOR, SPACE } from "../../../design-system";
 import { CurrencyPickerButton } from "../../../pickers";
-import { today, defaultCurrencyPriority, type PaymentMethod, parseAmountInput } from "../../../wallet-data";
+import { today, defaultCurrencyPriority, type PaymentMethod, parseAmountInput, amountInputError, amountToInput } from "../../../wallet-data";
 import { useWalletStore } from "../../../wallet-store";
+import { findBooking } from "../../../bookings-data";
+import { useSubmitLock } from "../../../use-submit-lock";
 
 const METHOD_TABS: { key: PaymentMethod; label: string }[] = [
   { key: "cash", label: "מזומן" },
@@ -32,7 +34,6 @@ function NewDepositForm() {
   const isEditMode = !!editId;
   const bookingId = searchParams.get("bookingId") ?? undefined;
   const prefillTitle = searchParams.get("title");
-  const backHref = bookingId ? `/bookings/${bookingId}` : "/wallet/deposits";
 
   const [title, setTitle] = useState(prefillTitle ?? "");
   const [currency, setCurrency] = useState("USD");
@@ -46,6 +47,7 @@ function NewDepositForm() {
   const [error, setError] = useState<string | null>(null);
   const prefilled = useRef(false);
   const currencyTouched = useRef(false);
+  const submitLock = useSubmitLock();
 
   useEffect(() => {
     if (store.hydrated && !isEditMode && !currencyTouched.current) {
@@ -58,7 +60,7 @@ function NewDepositForm() {
       prefilled.current = true;
       setTitle(editing.title);
       setCurrency(editing.currency);
-      setAmount(String(editing.amount));
+      setAmount(amountToInput(editing.amount));
       setMethod(editing.paymentMethod === "credit" ? "credit" : "cash");
       setCardId(editing.cardId);
       setDateGiven(editing.dateGiven);
@@ -74,11 +76,31 @@ function NewDepositForm() {
   const selectedCardId = method === "credit" ? cardId ?? store.cards.find((c) => c.isPrimary)?.id ?? store.cards[0]?.id : undefined;
 
   if (!store.hydrated) return null;
-  if (isEditMode && !editing) return null;
+  if (isEditMode && !editing) {
+    return (
+      <ScreenShell>
+        <ScreenHeader title="עריכת פיקדון" />
+        <Card style={{ textAlign: "center", color: COLOR.textSecondary }}>הפיקדון לא נמצא</Card>
+        <PrimaryButton onClick={() => router.push("/wallet/deposits")}>חזרה לפיקדונות</PrimaryButton>
+      </ScreenShell>
+    );
+  }
+
+  // חזרה להזמנה המקושרת רק אם היא עדיין קיימת — אחרת (הזמנה שנמחקה, או
+  // פיקדון שנותק ממנה) לרשימת הפיקדונות, ולא למסך "ההזמנה לא נמצאה".
+  function backHref(): string {
+    const linkedBookingId = editing ? editing.bookingId : bookingId;
+    return linkedBookingId && findBooking(linkedBookingId) ? `/bookings/${linkedBookingId}` : "/wallet/deposits";
+  }
+
+  const amountError = amountInputError(amount);
+  const returnDateError = expectedReturnDate && dateGiven && expectedReturnDate < dateGiven ? "תאריך ההחזר הצפוי לא יכול להיות לפני תאריך מתן הפיקדון" : null;
 
   function handleSave() {
+    if (submitLock.isLocked()) return;
     if (!title.trim()) return setError("יש להזין שם לפיקדון (למשל: פיקדון מלון)");
-    if (!(parseAmountInput(amount) > 0)) return setError("יש להזין סכום גדול מ-0");
+    if (amountError) return setError(amountError);
+    if (returnDateError) return setError(returnDateError);
     setError(null);
     const patch = {
       title: title.trim(),
@@ -86,12 +108,13 @@ function NewDepositForm() {
       amount: parseAmountInput(amount),
       paymentMethod: method,
       cardId: selectedCardId,
-      bookingId: editing?.bookingId ?? bookingId,
+      bookingId: isEditMode ? editing?.bookingId : bookingId && findBooking(bookingId) ? bookingId : undefined,
       dateGiven,
       expectedReturnDate: expectedReturnDate || undefined,
       expectedReturnTime: expectedReturnDate ? expectedReturnTime || undefined : undefined,
       notes: notes || undefined,
     };
+    submitLock.lock();
     if (isEditMode && editing) {
       // עדכון במקום (לא מחיקה+יצירה) — שומר מזהה וסטטוס "הוחזר", ומתקן
       // יתרות רק לפי ההפרש.
@@ -99,14 +122,16 @@ function NewDepositForm() {
     } else {
       store.addDeposit(patch);
     }
-    router.push(backHref);
+    router.push(backHref());
   }
 
   function handleDelete() {
     if (!editing) return;
     if (!confirm(`למחוק את הפיקדון "${editing.title}"?${editing.status === "pending" ? " הסכום יוחזר לארנק." : ""}`)) return;
-    store.deleteDeposit(editing.id);
-    router.push(backHref);
+    // המסך נסגר מיד — ההודעה עם "בטל" עוברת למסך הבא.
+    const href = backHref();
+    store.deleteDeposit(editing.id, { carryToNextScreen: true });
+    router.push(href);
   }
 
   return (
@@ -129,7 +154,7 @@ function NewDepositForm() {
             priorityCodes={defaultCurrencyPriority(store.localCurrency.currencyCode)}
           />
         </div>
-        <input type="text" inputMode="decimal" aria-label="סכום" aria-invalid={error === "יש להזין סכום גדול מ-0" ? true : undefined} aria-describedby={error === "יש להזין סכום גדול מ-0" ? "deposit-error" : undefined} value={amount} onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()} placeholder="0" style={{ ...inputStyle, flex: 1, minWidth: 0, textAlign: "left", fontSize: "20px", fontWeight: 700 }} />
+        <input type="text" inputMode="decimal" aria-label="סכום" aria-invalid={error && error === amountError ? true : undefined} aria-describedby={error && error === amountError ? "deposit-error" : undefined} value={amount} onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()} placeholder="0" style={{ ...inputStyle, flex: 1, minWidth: 0, textAlign: "left", fontSize: "20px", fontWeight: 700 }} />
       </div>
 
       {method === "credit" ? (
@@ -170,7 +195,7 @@ function NewDepositForm() {
       ) : null}
 
       <Field label="עבור מה (למשל: פיקדון מלון בבנגקוק)">
-        <input value={title} aria-invalid={error === "יש להזין שם לפיקדון (למשל: פיקדון מלון)" ? true : undefined} aria-describedby={error === "יש להזין שם לפיקדון (למשל: פיקדון מלון)" ? "deposit-error" : undefined} onChange={(e) => setTitle(e.target.value)} placeholder="פיקדון מלון / פיקדון רכב שכור" style={inputStyle} />
+        <input value={title} aria-invalid={error === "יש להזין שם לפיקדון (למשל: פיקדון מלון)" ? true : undefined} aria-describedby={error === "יש להזין שם לפיקדון (למשל: פיקדון מלון)" ? "deposit-error" : undefined} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="פיקדון מלון / פיקדון רכב שכור" style={inputStyle} />
       </Field>
 
       <div style={{ display: "flex", gap: SPACE.sm }}>
@@ -181,7 +206,7 @@ function NewDepositForm() {
         </div>
         <div style={{ flex: 1 }}>
           <Field label="תאריך צפוי להחזר (לא חובה)">
-            <input type="date" value={expectedReturnDate} onChange={(e) => setExpectedReturnDate(e.target.value)} style={inputStyle} />
+            <input type="date" value={expectedReturnDate} min={dateGiven || undefined} aria-invalid={error && error === returnDateError ? true : undefined} aria-describedby={error && error === returnDateError ? "deposit-error" : undefined} onChange={(e) => setExpectedReturnDate(e.target.value)} style={inputStyle} />
           </Field>
         </div>
       </div>
@@ -197,7 +222,7 @@ function NewDepositForm() {
       ) : null}
 
       <Field label="הערות (אופציונלי)">
-        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} style={textareaStyle} />
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} style={textareaStyle} />
       </Field>
 
       {error ? <div id="deposit-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>{error}</div> : null}

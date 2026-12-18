@@ -16,7 +16,8 @@ import {
   type BookingCategory,
   type FlightStatus,
 } from "../../bookings-data";
-import { today, defaultCurrencyPriority, type PaymentMethod } from "../../wallet-data";
+import { today, defaultCurrencyPriority, type PaymentMethod, parseAmountInput, amountInputError } from "../../wallet-data";
+import { useSubmitLock } from "../../use-submit-lock";
 import { CurrencyPickerButton } from "../../pickers";
 import { useWalletStore } from "../../wallet-store";
 
@@ -82,6 +83,7 @@ function NewBookingForm() {
   const [hotelCurrency, setHotelCurrency] = useState("usd");
   const [hotelMethod, setHotelMethod] = useState<PaymentMethod>("cash");
   const [error, setError] = useState<string | null>(null);
+  const submitLock = useSubmitLock();
   // store.localCurrency נטען אסינכרונית מ-localStorage (ר' useWalletStore) —
   // ה-useState למעלה לא יכול "לחכות" לו (רץ פעם אחת בלבד ב-mount), אז
   // מעדכנים ברגע שה-store באמת hydrated, לפני שהמשתמש מספיק לגעת בבחירה.
@@ -120,8 +122,13 @@ function NewBookingForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkIn, checkOutMode]);
 
+  // מחיר ריק = בלי מחיר (מותר). מחיר לא-תקין/שלילי — הודעה, לא נבלע בשקט.
+  const hotelAmountError = category === "hotel" && hotelAmount.trim() ? amountInputError(hotelAmount) : null;
+
   function handleSave() {
+    if (submitLock.isLocked()) return;
     if (!title.trim()) return setError("יש להזין שם להזמנה");
+    if (hotelAmountError) return setError(`מחיר המלון: ${hotelAmountError}`);
     // כללי התאריכים לפי קטגוריה — משותפים עם טופס העריכה (bookings-data.ts).
     // מלון בלי checkOut לא נספר ככיסוי אף לילה בלוח "מלונות" בדף הבית.
     const datesError = bookingDatesError(category, isRoundTrip, checkIn, checkOut);
@@ -129,6 +136,8 @@ function NewBookingForm() {
     // נשמר רק כשהקטגוריה משתמשת בו — הגנה כפולה מעבר לניקוי ב-effect.
     const savedCheckOut = bookingCheckOutToSave(category, isRoundTrip, checkOut);
     setError(null);
+    const hotelPrice = category === "hotel" && hotelAmount.trim() ? parseAmountInput(hotelAmount) : undefined;
+    submitLock.lock();
     const booking = createBooking({
       category,
       title: title.trim(),
@@ -146,9 +155,9 @@ function NewBookingForm() {
       flightNumber: category === "flight" && flightNumber.trim() ? flightNumber.trim() : undefined,
       departTime: category === "flight" && departTime ? departTime : undefined,
       flightStatus: category === "flight" ? flightStatus : undefined,
-      hotelPriceAmount: category === "hotel" && Number(hotelAmount) > 0 ? Number(hotelAmount) : undefined,
-      hotelPriceCurrency: category === "hotel" && Number(hotelAmount) > 0 ? hotelCurrency : undefined,
-      hotelPriceMethod: category === "hotel" && Number(hotelAmount) > 0 ? hotelMethod : undefined,
+      hotelPriceAmount: hotelPrice != null && hotelPrice > 0 ? hotelPrice : undefined,
+      hotelPriceCurrency: hotelPrice != null && hotelPrice > 0 ? hotelCurrency : undefined,
+      hotelPriceMethod: hotelPrice != null && hotelPrice > 0 ? hotelMethod : undefined,
     });
     if (category === "hotel") syncHotelExpense(booking, store.expenses, store.saveExpense, store.deleteExpense);
     router.push(`/bookings/${booking.id}`);
@@ -163,11 +172,11 @@ function NewBookingForm() {
       </Field>
 
       <Field label="שם ההזמנה">
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={category === "hotel" ? "לדוגמה: מלון LK בנגקוק" : category === "car" ? "לדוגמה: השכרת רכב - Sixt" : "שם ההזמנה"} style={inputStyle} />
+        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={category === "hotel" ? "לדוגמה: מלון LK בנגקוק" : category === "car" ? "לדוגמה: השכרת רכב - Sixt" : "שם ההזמנה"} style={inputStyle} />
       </Field>
 
       <Field label="מספר אישור (לא חובה)">
-        <input value={confirmationNumber} onChange={(e) => setConfirmationNumber(e.target.value)} style={inputStyle} />
+        <input value={confirmationNumber} onChange={(e) => setConfirmationNumber(e.target.value)} maxLength={60} style={inputStyle} />
       </Field>
 
       <div style={{ display: "flex", gap: SPACE.sm }}>
@@ -224,7 +233,7 @@ function NewBookingForm() {
           <div style={{ display: "flex", gap: SPACE.sm }}>
             <div style={{ flex: 1 }}>
               <Field label="מספר טיסה (לא חובה)">
-                <input value={flightNumber} onChange={(e) => setFlightNumber(e.target.value)} placeholder="לדוגמה: LY 082" style={inputStyle} />
+                <input value={flightNumber} onChange={(e) => setFlightNumber(e.target.value)} maxLength={20} placeholder="לדוגמה: LY 082" style={inputStyle} />
               </Field>
             </div>
             <div style={{ flex: 1 }}>
@@ -240,7 +249,7 @@ function NewBookingForm() {
       ) : null}
 
       <Field label="כתובת (לא חובה)">
-        <input value={address} onChange={(e) => setAddress(e.target.value)} style={inputStyle} />
+        <input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={200} style={inputStyle} />
       </Field>
 
       <Field label="מספר אורחים (לא חובה)">
@@ -253,7 +262,7 @@ function NewBookingForm() {
             <div style={{ width: "120px", flexShrink: 0 }}>
               <CurrencyPickerButton selectedCode={hotelCurrency} onSelect={setHotelCurrency} priorityCodes={defaultCurrencyPriority(store.hydrated ? store.localCurrency.currencyCode : undefined)} />
             </div>
-            <input type="number" aria-label="מחיר המלון" value={hotelAmount} onChange={(e) => setHotelAmount(e.target.value)} onFocus={(e) => e.target.select()} placeholder="סכום" style={{ ...inputStyle, flex: 1, textAlign: "left" }} />
+            <input type="text" inputMode="decimal" aria-label="מחיר המלון" aria-invalid={error && hotelAmountError ? true : undefined} aria-describedby={error && hotelAmountError ? "booking-error" : undefined} value={hotelAmount} onChange={(e) => setHotelAmount(e.target.value)} onFocus={(e) => e.target.select()} placeholder="סכום" style={{ ...inputStyle, flex: 1, minWidth: 0, textAlign: "left" }} />
           </div>
           <div style={{ display: "flex", gap: SPACE.sm, marginTop: SPACE.sm }}>
             <button
@@ -274,15 +283,15 @@ function NewBookingForm() {
         </Field>
       ) : (
         <Field label="סכום כולל (לא חובה)">
-          <input value={totalPrice} onChange={(e) => setTotalPrice(e.target.value)} placeholder="לדוגמה: ₪1,850" style={inputStyle} />
+          <input value={totalPrice} onChange={(e) => setTotalPrice(e.target.value)} maxLength={40} placeholder="לדוגמה: ₪1,850" style={inputStyle} />
         </Field>
       )}
 
       <Field label="טלפון (לא חובה)">
-        <input value={phone} onChange={(e) => setPhone(e.target.value)} style={inputStyle} />
+        <input value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} style={inputStyle} />
       </Field>
 
-      {error ? <div style={{ color: COLOR.danger, fontSize: "12.5px" }}>{error}</div> : null}
+      {error ? <div id="booking-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>{error}</div> : null}
       <PrimaryButton onClick={handleSave}>שמירת ההזמנה</PrimaryButton>
     </ScreenShell>
   );

@@ -153,7 +153,7 @@ function NewTripForm() {
         </div>
       </div>
 
-      {error ? <div style={{ color: COLOR.danger, fontSize: "12.5px" }}>{error}</div> : null}
+      {error ? <div role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>{error}</div> : null}
       <PrimaryButton onClick={handleSubmit}>יצירת טיול</PrimaryButton>
       <ToastBar toast={toast} />
     </ScreenShell>

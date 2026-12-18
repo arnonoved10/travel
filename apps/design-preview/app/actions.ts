@@ -7,12 +7,18 @@
 // הקשור ל-Prisma/DB דרך ה-barrel של data-layer.
 import { boiFrankfurterCurrencyRateProvider } from "../lib/providers/boi-frankfurter-provider";
 import { getOcrProvider } from "../lib/ocr/get-ocr-provider";
-import { getAuthorizedUserId, isRateLimited } from "../lib/auth-guard";
+import { getAuthorizedUserId, isUserRateLimited } from "../lib/auth-guard";
+import {
+  MAX_GEOCODE_QUERY_LENGTH,
+  boundedString,
+  checkOcrInput,
+  formatCoord,
+  isValidLat,
+  isValidLng,
+  normalizeCountryCode,
+} from "../lib/input-validation";
 
-// ~8MB של תמונה מקורית (base64 מנפח בכשליש). מעבר לזה — סירוב, כדי שקובץ
-// ענק לא יתקע את השרת או יעלה כסף ב-OCR של Claude.
-const MAX_OCR_BASE64_LENGTH = Math.ceil((8 * 1024 * 1024 * 4) / 3);
-const OCR_CALLS_PER_HOUR = 30;
+const NOMINATIM_HEADERS = { "User-Agent": "trip-master-design-preview/1.0 (demo, read-only)" };
 
 /**
  * חיבור-קריאה-בלבד למסך-ההדגמה אל שכבות-השירות שכבר קיימות ועובדות
@@ -73,13 +79,19 @@ export interface DemoOcrResult {
 export async function runDemoReceiptOcrAction(imageBase64: string, mimeType: string): Promise<DemoOcrResult> {
   const userId = await getAuthorizedUserId();
   if (!userId) return { ok: false, error: "יש להתחבר כדי לסרוק קבלות", fields: [] };
-  if (imageBase64.length > MAX_OCR_BASE64_LENGTH) return { ok: false, error: "התמונה גדולה מדי לסריקה (עד 8MB)", fields: [] };
-  if (isRateLimited(`ocr:${userId}`, OCR_CALLS_PER_HOUR, 60 * 60 * 1000)) {
+  // סוג, גודל ומספר עמודים ב-PDF — לפני שהקובץ יוצא לספק (Claude מחייב לפי עמוד).
+  const input = checkOcrInput(imageBase64, mimeType);
+  if (!input.ok) return { ok: false, error: input.error, fields: [] };
+  // השעתית נבדקת קודם: ניסיון שנחסם בשעה לא "אוכל" מהמכסה היומית.
+  if (isUserRateLimited("ocrHourly", userId)) {
     return { ok: false, error: "הגעת למגבלת הסריקות לשעה. נסו שוב מאוחר יותר.", fields: [] };
+  }
+  if (isUserRateLimited("ocrDaily", userId)) {
+    return { ok: false, error: "הגעת למגבלת הסריקות היומית. נסו שוב מחר.", fields: [] };
   }
   try {
     const provider = getOcrProvider();
-    const result = await provider.extractFields({ imageBase64, mimeType });
+    const result = await provider.extractFields({ imageBase64, mimeType: input.mimeType });
     return { ok: result.ok, error: result.error, providerName: provider.name, fields: result.fields };
   } catch {
     return { ok: false, error: "זיהוי הקבלה נכשל", fields: [] };
@@ -100,10 +112,11 @@ export interface DemoCurrencyResult {
  * להימנע מבעיות CORS ולצרף User-Agent תקין לפי מדיניות-השימוש של Nominatim.
  */
 export async function reverseGeocodeCountryAction(lat: number, lng: number): Promise<{ countryCode: string; countryName: string } | null> {
-  if (!(await getAuthorizedUserId())) return null;
+  if (!isValidLat(lat) || !isValidLng(lng)) return null;
+  const userId = await getAuthorizedUserId();
+  if (!userId || isUserRateLimited("geocode", userId)) return null;
   try {
-    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=3&addressdetails=1`;
-    const res = await fetch(url, { headers: { "User-Agent": "trip-master-design-preview/1.0 (demo, read-only)" } });
+    const res = await fetch(nominatimReverseUrl(lat, lng, 3), { headers: NOMINATIM_HEADERS });
     if (!res.ok) return null;
     const data = await res.json();
     const code = data?.address?.country_code ? String(data.address.country_code).toUpperCase() : null;
@@ -125,14 +138,17 @@ export async function reverseGeocodeCountryAction(lat: number, lng: number): Pro
  * באותו שם במדינות שונות).
  */
 export async function geocodeQueryAction(query: string, countryCode?: string | null): Promise<{ lat: number; lon: number; displayName: string } | null> {
-  const trimmed = query.trim();
+  const trimmed = boundedString(query, MAX_GEOCODE_QUERY_LENGTH);
   if (!trimmed) return null;
-  if (!(await getAuthorizedUserId())) return null;
+  // קוד מדינה לא תקין לא מפיל את החיפוש — פשוט לא מצמצמים לפיו.
+  const country = normalizeCountryCode(countryCode);
+  const userId = await getAuthorizedUserId();
+  if (!userId || isUserRateLimited("geocode", userId)) return null;
   try {
     const params = new URLSearchParams({ format: "jsonv2", q: trimmed, limit: "1" });
-    if (countryCode) params.set("countrycodes", countryCode.toLowerCase());
+    if (country) params.set("countrycodes", country.toLowerCase());
     const url = `https://nominatim.openstreetmap.org/search?${params.toString()}`;
-    const res = await fetch(url, { headers: { "User-Agent": "trip-master-design-preview/1.0 (demo, read-only)" } });
+    const res = await fetch(url, { headers: NOMINATIM_HEADERS });
     if (res.ok) {
       const data = await res.json().catch(() => null);
       const hit = Array.isArray(data) ? data[0] : null;
@@ -143,7 +159,13 @@ export async function geocodeQueryAction(query: string, countryCode?: string | n
   } catch {
     // נופלים לגיבוי למטה
   }
-  return geocodeOpenMeteo(trimmed, countryCode);
+  return geocodeOpenMeteo(trimmed, country);
+}
+
+/** כתובת reverse של Nominatim — רק דרך URLSearchParams, אחרי בדיקת טווח הקואורדינטות. */
+function nominatimReverseUrl(lat: number, lon: number, zoom: number): string {
+  const params = new URLSearchParams({ format: "jsonv2", lat: formatCoord(lat), lon: formatCoord(lon), zoom: String(zoom), addressdetails: "1" });
+  return `https://nominatim.openstreetmap.org/reverse?${params.toString()}`;
 }
 
 /**
@@ -175,10 +197,11 @@ async function geocodeOpenMeteo(query: string, countryCode?: string | null): Pro
  * ברזולוציית-עיר (zoom=12) ולא רזולוציית-מדינה בלבד.
  */
 export async function reverseGeocodePlaceAction(lat: number, lon: number): Promise<{ displayName: string; city: string; countryCode: string } | null> {
-  if (!(await getAuthorizedUserId())) return null;
+  if (!isValidLat(lat) || !isValidLng(lon)) return null;
+  const userId = await getAuthorizedUserId();
+  if (!userId || isUserRateLimited("geocode", userId)) return null;
   try {
-    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=12&addressdetails=1`;
-    const res = await fetch(url, { headers: { "User-Agent": "trip-master-design-preview/1.0 (demo, read-only)" } });
+    const res = await fetch(nominatimReverseUrl(lat, lon, 12), { headers: NOMINATIM_HEADERS });
     if (!res.ok) return null;
     const data = await res.json();
     const addr = data?.address ?? {};
@@ -221,10 +244,15 @@ const OVERPASS_CATEGORY_QUERY: Record<NearbyPlace["category"], string> = {
  * נתון מזויף, בדיוק כמו כל שאר הפעולות-החיצוניות באפליקציה הזו.
  */
 export async function nearbyPlacesAction(lat: number, lon: number): Promise<NearbyPlace[]> {
-  if (!(await getAuthorizedUserId())) return [];
+  // הקואורדינטות נכנסות לטקסט השאילתה — רק מספרים בטווח, בפורמט עשרוני קבוע.
+  if (!isValidLat(lat) || !isValidLng(lon)) return [];
+  const userId = await getAuthorizedUserId();
+  if (!userId || isUserRateLimited("overpass", userId)) return [];
   try {
+    const latText = formatCoord(lat);
+    const lonText = formatCoord(lon);
     const query = `[out:json][timeout:10];(${Object.values(OVERPASS_CATEGORY_QUERY)
-      .map((q) => q.replace(/{lat}/g, String(lat)).replace(/{lon}/g, String(lon)))
+      .map((q) => q.replace(/{lat}/g, latText).replace(/{lon}/g, lonText))
       .join("")});out center 60;`;
     // AbortController נדיב אך סופי: Overpass החינמי-משותף לפעמים לא עומד אפילו
     // ב-[timeout:10] הפנימי שלו (עמוס/מוגבל-קצב), ואז פשוט לא עונה בכלל —
@@ -274,7 +302,8 @@ export async function nearbyPlacesAction(lat: number, lon: number): Promise<Near
 }
 
 export async function getDemoCurrencyRatesAction(): Promise<DemoCurrencyResult | null> {
-  if (!(await getAuthorizedUserId())) return null;
+  const userId = await getAuthorizedUserId();
+  if (!userId || isUserRateLimited("currency", userId)) return null;
   try {
     const provider = boiFrankfurterCurrencyRateProvider;
     // כל 7 המטבעות הלא-שקליים בקטלוג המובנה (ר' CURRENCY_CATALOG ב-

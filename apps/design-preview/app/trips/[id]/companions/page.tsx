@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ScreenShell, ScreenHeader, Card, Badge, Money, PrimaryButton, SecondaryButton, DangerButton, Field, EditIcon, COLOR, SPACE, inputStyle, textareaStyle } from "../../../design-system";
 import { Sheet } from "../../../ui-kit";
+import { useSubmitLock } from "../../../use-submit-lock";
 import { CurrencyPickerButton } from "../../../pickers";
 import { getDemoCurrencyRatesAction, type DemoCurrencyResult } from "../../../actions";
 import { findAnyTrip, currentScopeTripId, type DemoTrip } from "../../../trips-data";
@@ -22,6 +23,9 @@ import {
   saveSettlements,
   nextId,
   today,
+  parseAmountInput,
+  amountInputError,
+  amountToInput,
   applyBalanceDeltas,
   editBalanceDeltas,
   settlementBalanceDeltas,
@@ -57,6 +61,9 @@ export default function TripCompanionsScreen() {
   const [rates, setRates] = useState<{ status: "loading" | "success" | "error"; data: DemoCurrencyResult | null }>({ status: "loading", data: null });
   const [companionDraft, setCompanionDraft] = useState<CompanionDraft | null>(null);
   const [settlementDraft, setSettlementDraft] = useState<SettlementDraft | null>(null);
+  // נעילה נגד לחיצה כפולה על שמירה — משוחררת בכל פתיחה מחדש של חלונית.
+  const settlementLock = useSubmitLock();
+  const companionLock = useSubmitLock();
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -118,18 +125,21 @@ export default function TripCompanionsScreen() {
   // ---------- שותפים ----------
   function openNewCompanion() {
     setFormError(null);
+    companionLock.release();
     setCompanionDraft({ name: "", phone: "", email: "", color: COMPANION_COLORS[companions.length % COMPANION_COLORS.length]! });
   }
   function openEditCompanion(c: Companion) {
     setFormError(null);
+    companionLock.release();
     setCompanionDraft({ id: c.id, name: c.name, phone: c.phone ?? "", email: c.email ?? "", color: companionColor(c) });
   }
   function saveCompanionDraft() {
-    if (!companionDraft) return;
+    if (!companionDraft || companionLock.isLocked()) return;
     const name = companionDraft.name.trim();
     if (!name) return setFormError("יש להזין שם");
     const email = companionDraft.email.trim();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setFormError("כתובת האימייל אינה תקינה");
+    companionLock.lock();
     const fields = { name, phone: companionDraft.phone.trim() || undefined, email: email || undefined, color: companionDraft.color || undefined };
     const next = companionDraft.id
       ? companions.map((c) => (c.id === companionDraft.id ? { ...c, ...fields } : c))
@@ -159,13 +169,15 @@ export default function TripCompanionsScreen() {
   // ---------- החזרים ----------
   function openSettle(t: Transfer) {
     setFormError(null);
-    setSettlementDraft({ fromId: t.fromId, toId: t.toId, amount: String(t.amount), date: today(), note: "", adjustWallet: true });
+    settlementLock.release();
+    setSettlementDraft({ fromId: t.fromId, toId: t.toId, amount: amountToInput(t.amount), date: today(), note: "", adjustWallet: true });
   }
   function openEditSettlement(s: Settlement) {
     setFormError(null);
+    settlementLock.release();
     // החזר ישן שנרשם לפני האפשרות — לא עדכן את הארנק, וברירת-המחדל בעריכה
     // משקפת את מה שקרה בפועל (לא מפעילה השפעה רטרואקטיבית בשקט).
-    setSettlementDraft({ id: s.id, fromId: s.fromId, toId: s.toId, amount: String(s.amount), date: s.date, note: s.note ?? "", adjustWallet: s.walletAdjusted ?? false });
+    setSettlementDraft({ id: s.id, fromId: s.fromId, toId: s.toId, amount: amountToInput(s.amount), date: s.date, note: s.note ?? "", adjustWallet: s.walletAdjusted ?? false });
   }
   /** מעדכן את יתרות-הארנק של הטיול הזה ישירות באחסון (המסך הזה אינו מחזיק
    * את useWalletStore) — אותו מפתח שהארנק קורא ממנו בעלייה. */
@@ -175,10 +187,12 @@ export default function TripCompanionsScreen() {
     saveJSON(key, applyBalanceDeltas(loadJSON<CurrencyBalance[]>(key, []), deltas, today()));
   }
   function saveSettlementDraft() {
-    if (!settlementDraft) return;
-    const amount = Number(settlementDraft.amount);
-    if (!(amount > 0)) return setFormError("יש להזין סכום גדול מ-0");
+    if (!settlementDraft || settlementLock.isLocked()) return;
+    const amountError = amountInputError(settlementDraft.amount);
+    if (amountError) return setFormError(amountError);
+    const amount = parseAmountInput(settlementDraft.amount);
     if (settlementDraft.fromId === settlementDraft.toId) return setFormError("המשלם והמקבל חייבים להיות שונים");
+    settlementLock.lock();
     const existing = settlementDraft.id ? settlements.find((s) => s.id === settlementDraft.id) : undefined;
     const record: Settlement = {
       id: existing?.id ?? nextId("stl"),
@@ -236,7 +250,7 @@ export default function TripCompanionsScreen() {
               <div style={{ display: "flex", alignItems: "center", gap: SPACE.sm }}>
                 <span aria-hidden style={{ width: "12px", height: "12px", borderRadius: "50%", background: companionColor(c), flexShrink: 0 }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: "13.5px", fontWeight: 700, color: COLOR.textPrimary }}>{c.name}</div>
+                  <div style={{ fontSize: "13.5px", fontWeight: 700, color: COLOR.textPrimary, minWidth: 0, overflowWrap: "anywhere" }}>{c.name}</div>
                   {c.phone || c.email ? (
                     <div dir="ltr" style={{ fontSize: "11px", color: COLOR.textSecondary, textAlign: "right", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {[c.phone, c.email].filter(Boolean).join(" · ")}
@@ -278,7 +292,7 @@ export default function TripCompanionsScreen() {
             <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
               {invalidSplitExpenses.map((e) => (
                 <div key={e.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: SPACE.sm, fontSize: "12px", color: COLOR.textPrimary }}>
-                  <span>
+                  <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
                     {e.title} · <Money text={formatMoney(e.amount, e.currency)} />
                   </span>
                   {isWalletTrip ? (
@@ -307,8 +321,8 @@ export default function TripCompanionsScreen() {
                   const net = result.net[id] ?? 0;
                   return (
                     <div key={id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: SPACE.sm }}>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "13px", color: COLOR.textPrimary }}>
-                        <span aria-hidden style={{ width: "10px", height: "10px", borderRadius: "50%", background: colorOf(id) }} />
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "13px", color: COLOR.textPrimary, minWidth: 0, overflowWrap: "anywhere" }}>
+                        <span aria-hidden style={{ width: "10px", height: "10px", borderRadius: "50%", background: colorOf(id), flexShrink: 0 }} />
                         {nameOf(id)}
                       </span>
                       {net > 0 ? (
@@ -339,7 +353,7 @@ export default function TripCompanionsScreen() {
               transfers.map((t) => (
                 <Card key={`${t.fromId}-${t.toId}`} style={{ padding: `${SPACE.md}px` }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: SPACE.sm }}>
-                    <span style={{ fontSize: "13px", color: COLOR.textPrimary }}>
+                    <span style={{ fontSize: "13px", color: COLOR.textPrimary, minWidth: 0, overflowWrap: "anywhere" }}>
                       <strong>{nameOf(t.fromId)}</strong> משלם/ת ל<strong>{nameOf(t.toId)}</strong>
                     </span>
                     <span style={{ fontSize: "14px", fontWeight: 700, color: COLOR.textPrimary }}>
@@ -368,14 +382,14 @@ export default function TripCompanionsScreen() {
             {settlements.map((s) => (
               <Card key={s.id} onClick={() => openEditSettlement(s)} style={{ padding: `${SPACE.md}px` }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: SPACE.sm }}>
-                  <span style={{ fontSize: "13px", color: COLOR.textPrimary }}>
+                  <span style={{ fontSize: "13px", color: COLOR.textPrimary, minWidth: 0, overflowWrap: "anywhere" }}>
                     {nameOf(s.fromId)} ← {nameOf(s.toId)}
                   </span>
                   <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary }}>
                     <Money text={formatMoney(s.amount, s.currency)} />
                   </span>
                 </div>
-                <div style={{ fontSize: "11px", color: COLOR.textSecondary, marginTop: "2px" }}>
+                <div style={{ fontSize: "11px", color: COLOR.textSecondary, marginTop: "2px", overflowWrap: "anywhere" }}>
                   {s.date}
                   {s.note ? ` · ${s.note}` : ""}
                 </div>
@@ -402,7 +416,7 @@ export default function TripCompanionsScreen() {
             {sharedExpenses.map((e) => (
               <Card key={e.id} onClick={isWalletTrip ? () => router.push(`/wallet/expense/new?edit=${encodeURIComponent(e.id)}`) : undefined} style={{ padding: `${SPACE.md}px` }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: SPACE.sm }}>
-                  <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary }}>{e.title}</span>
+                  <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary, minWidth: 0, overflowWrap: "anywhere" }}>{e.title}</span>
                   <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary }}>
                     <Money text={formatMoney(e.amount, e.currency)} />
                   </span>
@@ -429,13 +443,13 @@ export default function TripCompanionsScreen() {
         <Sheet title={companionDraft.id ? "עריכת שותף" : "הוספת שותף"} onClose={() => setCompanionDraft(null)}>
           <div style={{ display: "flex", flexDirection: "column", gap: SPACE.md }}>
             <Field label="שם">
-              <input value={companionDraft.name} onChange={(e) => setCompanionDraft({ ...companionDraft, name: e.target.value })} autoFocus style={inputStyle} />
+              <input value={companionDraft.name} onChange={(e) => setCompanionDraft({ ...companionDraft, name: e.target.value })} maxLength={60} autoFocus style={inputStyle} />
             </Field>
             <Field label="טלפון (אופציונלי)">
-              <input type="tel" dir="ltr" value={companionDraft.phone} onChange={(e) => setCompanionDraft({ ...companionDraft, phone: e.target.value })} style={{ ...inputStyle, textAlign: "right" }} />
+              <input type="tel" dir="ltr" value={companionDraft.phone} onChange={(e) => setCompanionDraft({ ...companionDraft, phone: e.target.value })} maxLength={30} style={{ ...inputStyle, textAlign: "right" }} />
             </Field>
             <Field label="אימייל (אופציונלי)">
-              <input type="email" dir="ltr" value={companionDraft.email} onChange={(e) => setCompanionDraft({ ...companionDraft, email: e.target.value })} style={{ ...inputStyle, textAlign: "right" }} />
+              <input type="email" dir="ltr" value={companionDraft.email} onChange={(e) => setCompanionDraft({ ...companionDraft, email: e.target.value })} maxLength={120} style={{ ...inputStyle, textAlign: "right" }} />
             </Field>
             <Field label="צבע">
               <div role="radiogroup" aria-label="צבע" style={{ display: "flex", gap: SPACE.sm, flexWrap: "wrap" }}>
@@ -474,13 +488,13 @@ export default function TripCompanionsScreen() {
               </select>
             </Field>
             <Field label={`סכום (${settlementDraftCurrency})`}>
-              <input type="number" inputMode="decimal" min={0} value={settlementDraft.amount} onChange={(e) => setSettlementDraft({ ...settlementDraft, amount: e.target.value })} onFocus={(e) => e.target.select()} style={{ ...inputStyle, textAlign: "left" }} />
+              <input type="text" inputMode="decimal" aria-label="סכום ההחזר" value={settlementDraft.amount} onChange={(e) => setSettlementDraft({ ...settlementDraft, amount: e.target.value })} onFocus={(e) => e.target.select()} style={{ ...inputStyle, textAlign: "left" }} />
             </Field>
             <Field label="תאריך">
               <input type="date" value={settlementDraft.date} onChange={(e) => setSettlementDraft({ ...settlementDraft, date: e.target.value })} style={inputStyle} />
             </Field>
             <Field label="הערה (אופציונלי)">
-              <textarea value={settlementDraft.note} onChange={(e) => setSettlementDraft({ ...settlementDraft, note: e.target.value })} placeholder="למשל: העברה בביט" style={textareaStyle} />
+              <textarea value={settlementDraft.note} onChange={(e) => setSettlementDraft({ ...settlementDraft, note: e.target.value })} maxLength={300} placeholder="למשל: העברה בביט" style={textareaStyle} />
             </Field>
             {settlementDraft.fromId === ME_ID || settlementDraft.toId === ME_ID ? (
               <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: SPACE.sm, cursor: "pointer", minHeight: "44px" }}>

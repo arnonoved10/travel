@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { openMeteoWeatherProvider } from "../../../lib/providers/open-meteo-provider";
-import { getAuthorizedUserId } from "../../../lib/auth-guard";
+import { getAuthorizedUserId, isUserRateLimited } from "../../../lib/auth-guard";
 
 /**
  * מזג-אוויר אמיתי (Open-Meteo) — Route Handler רגיל, לא server action.
@@ -14,8 +14,12 @@ import { getAuthorizedUserId } from "../../../lib/auth-guard";
  */
 
 export async function GET(request: Request) {
-  if (!(await getAuthorizedUserId())) {
+  const userId = await getAuthorizedUserId();
+  if (!userId) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+  if (isUserRateLimited("weather", userId)) {
+    return NextResponse.json({ error: "rate limited" }, { status: 429, headers: { "Retry-After": "60" } });
   }
 
   const { searchParams } = new URL(request.url);

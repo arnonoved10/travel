@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ScreenShell, ScreenHeader, Card, Field, PrimaryButton, COLOR, SPACE, inputStyle } from "../../../design-system";
 import { CurrencyPickerButton } from "../../../pickers";
-import { today, nowTime, defaultCurrencyPriority, allCategories, categoryColor, nextId, type PaymentMethod, parseAmountInput } from "../../../wallet-data";
+import { today, nowTime, defaultCurrencyPriority, allCategories, categoryColor, nextId, type PaymentMethod, parseAmountInput, amountInputError, MAX_AMOUNT } from "../../../wallet-data";
 import { useWalletStore } from "../../../wallet-store";
+import { useSubmitLock } from "../../../use-submit-lock";
 import { ME_ID } from "../../../split-logic";
 import { SplitFields, emptySplitState, splitFieldsForSave, type SplitFormState } from "../split-fields";
 
@@ -67,6 +68,7 @@ export default function BatchExpenseScreen() {
   function removeRow(key: string) {
     setRows((prev) => prev.filter((r) => r.key !== key));
   }
+  const submitLock = useSubmitLock();
   function updateRow(key: string, patch: Partial<BatchRow>) {
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   }
@@ -74,8 +76,20 @@ export default function BatchExpenseScreen() {
   if (!store.hydrated) return null;
 
   function handleSaveAll() {
-    const valid = rows.filter((r) => r.title.trim() && parseAmountInput(r.amount) > 0);
+    if (submitLock.isLocked()) return;
+    // שורה ריקה לגמרי מדולגת; שורה שמולאה חלקית או עם סכום לא-תקין — הודעה,
+    // לא דילוג שקט (קודם "1,500" או סכום שלילי פשוט לא נשמרו).
+    const valid = rows.filter((r) => r.title.trim() || r.amount.trim());
     if (valid.length === 0) return setError("יש להזין לפחות הוצאה אחת עם שם וסכום");
+    for (const row of valid) {
+      const label = `הוצאה ${rows.indexOf(row) + 1}`;
+      if (!row.title.trim()) return setError(`${label}: יש להזין שם הוצאה`);
+      const amountError = amountInputError(row.amount);
+      if (amountError) return setError(`${label}: ${amountError}`);
+      const tipError = row.tip.trim() ? amountInputError(row.tip, { allowZero: true }) : null;
+      if (tipError) return setError(`${label}: טיפ: ${tipError}`);
+      if (rowTotal(row) > MAX_AMOUNT) return setError(`${label}: הסכום גדול מדי — המקסימום הוא ${MAX_AMOUNT.toLocaleString("en-US")}`);
+    }
     // ולידציה של כל השורות לפני שמירה כלשהי — כדי ששגיאה בשורה אחת לא
     // תשאיר חלק מההוצאות שמורות וחלק לא.
     const prepared = [];
@@ -87,6 +101,7 @@ export default function BatchExpenseScreen() {
       prepared.push({ row, splitFields: splitResult.fields });
     }
     setError(null);
+    submitLock.lock();
     for (const { row, splitFields } of prepared) {
       const tipValue = row.tip && parseAmountInput(row.tip) > 0 ? parseAmountInput(row.tip) : 0;
       const finalAmount = rowTotal(row);
@@ -140,7 +155,7 @@ export default function BatchExpenseScreen() {
             ) : null}
           </div>
 
-          <input value={row.title} onChange={(e) => updateRow(row.key, { title: e.target.value })} placeholder="שם ההוצאה (למשל: מסעדה)" style={inputStyle} />
+          <input value={row.title} onChange={(e) => updateRow(row.key, { title: e.target.value })} maxLength={120} placeholder="שם ההוצאה (למשל: מסעדה)" style={inputStyle} />
 
           <div style={{ display: "flex", gap: SPACE.sm, overflowX: "auto" }}>
             {categories.map((c) => (
@@ -173,11 +188,11 @@ export default function BatchExpenseScreen() {
             <div style={{ width: "120px", flexShrink: 0 }}>
               <CurrencyPickerButton selectedCode={row.currency} onSelect={(code) => updateRow(row.key, { currency: code })} priorityCodes={defaultCurrencyPriority(store.localCurrency.currencyCode)} />
             </div>
-            <input type="text" inputMode="decimal" value={row.amount} onChange={(e) => updateRow(row.key, { amount: e.target.value })} onFocus={(e) => e.target.select()} placeholder="סכום" style={{ ...inputStyle, flex: 1, textAlign: "left" }} />
+            <input type="text" inputMode="decimal" value={row.amount} onChange={(e) => updateRow(row.key, { amount: e.target.value })} onFocus={(e) => e.target.select()} placeholder="סכום" style={{ ...inputStyle, flex: 1, minWidth: 0, textAlign: "left" }} />
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: SPACE.sm }}>
-            <input type="text" inputMode="decimal" value={row.tip} onChange={(e) => updateRow(row.key, { tip: e.target.value })} onFocus={(e) => e.target.select()} placeholder="טיפ (לא חובה)" style={{ ...inputStyle, flex: 1, textAlign: "left" }} />
+            <input type="text" inputMode="decimal" value={row.tip} onChange={(e) => updateRow(row.key, { tip: e.target.value })} onFocus={(e) => e.target.select()} placeholder="טיפ (לא חובה)" style={{ ...inputStyle, flex: 1, minWidth: 0, textAlign: "left" }} />
             <div style={{ display: "flex", borderRadius: "10px", overflow: "hidden", border: `1px solid ${COLOR.border}`, flexShrink: 0 }}>
               <button
                 type="button"

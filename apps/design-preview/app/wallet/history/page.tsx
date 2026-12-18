@@ -60,7 +60,7 @@ export default function ExpenseHistoryScreen() {
           filtered.map((e) => (
             <Card key={e.id} onClick={() => toggle(e.id)} style={{ display: "flex", alignItems: "center", gap: SPACE.md, border: `1px solid ${selected.has(e.id) ? COLOR.primary : COLOR.border}` }}>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary }}>{e.title}</div>
+                <div style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary, overflowWrap: "anywhere" }}>{e.title}</div>
                 <div style={{ fontSize: "11px", color: COLOR.textSecondary }}>
                   {e.date} · {e.category}
                 </div>

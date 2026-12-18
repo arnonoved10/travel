@@ -42,7 +42,9 @@ import {
   defaultCurrencyPriority,
   categoryColor,
   parseAmountInput,
+  amountInputError,
 } from "../wallet-data";
+import { useSubmitLock } from "../use-submit-lock";
 
 /**
  * מסך ארנק רב-מטבעי (design-preview בלבד) — גרסה מחודשת: כרטיס "מטבע
@@ -158,13 +160,15 @@ export default function WalletPreviewScreen() {
     store.addMoney(currency, amount, source, date, note);
     setDialog(null);
   }
-  function handleReduceMoney(currency: string, amount: number, note: string) {
-    if (!store.reduceMoney(currency, amount, note)) return;
+  function handleReduceMoney(currency: string, amount: number, note: string): boolean {
+    if (!store.reduceMoney(currency, amount, note)) return false;
     setDialog(null);
+    return true;
   }
-  function handleConvert(fromCcy: string, fromAmount: number, toCcy: string, toAmount: number, fee: number, location: string, dateTime: string) {
-    if (!store.convertCurrency(fromCcy, fromAmount, toCcy, toAmount, fee, location, dateTime)) return;
+  function handleConvert(fromCcy: string, fromAmount: number, toCcy: string, toAmount: number, fee: number, location: string, dateTime: string): boolean {
+    if (!store.convertCurrency(fromCcy, fromAmount, toCcy, toAmount, fee, location, dateTime)) return false;
     setDialog(null);
+    return true;
   }
   function handleDeleteExpense(id: string) {
     const tx = expenses.find((e) => e.id === id);
@@ -550,7 +554,7 @@ export default function WalletPreviewScreen() {
               <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                 {expenses.slice(0, 2).map((t) => (
                   <Card key={t.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 12px" }}>
-                    <span style={{ fontSize: "12.5px", fontWeight: 700, color: "#fff" }}>{t.title}</span>
+                    <span style={{ fontSize: "12.5px", fontWeight: 700, color: "#fff", minWidth: 0, overflowWrap: "anywhere" }}>{t.title}</span>
                     <span style={{ fontSize: "12.5px", fontWeight: 800, color: "#fff" }}>{formatMoney(t.amount, t.currency)}</span>
                   </Card>
                 ))}
@@ -597,7 +601,7 @@ export default function WalletPreviewScreen() {
                       )}
                     </span>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: "13.5px", fontWeight: 700, color: "#fff" }}>{t.title}</div>
+                      <div style={{ fontSize: "13.5px", fontWeight: 700, color: "#fff", overflowWrap: "anywhere" }}>{t.title}</div>
                       <div style={{ fontSize: "11px", color: COLOR.textSecondary, marginTop: "1px" }}>
                         {t.category} · {t.date} · {PAYMENT_METHOD_LABEL[t.paymentMethod]}
                         {card ? ` (${card.nickname})` : ""}
@@ -874,7 +878,7 @@ function AllHistoryList({ expenses, additions, conversions, deposits }: { expens
               <Card key={i} onClick={r.href ? () => router.push(r.href!) : undefined} style={{ display: "flex", alignItems: "center", gap: "10px", cursor: r.href ? "pointer" : undefined }}>
                 {country ? <FlagIcon countryCode={country.code} size={20} /> : null}
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#fff", direction: r.ltr ? "ltr" : undefined, textAlign: r.ltr ? "right" : undefined }}>{r.label}</div>
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: "#fff", direction: r.ltr ? "ltr" : undefined, textAlign: r.ltr ? "right" : undefined, overflowWrap: "anywhere" }}>{r.label}</div>
                   <div style={{ fontSize: "10.5px", color: COLOR.textMuted }}>{r.displayDate}</div>
                 </div>
                 <div style={{ fontSize: "13px", fontWeight: 800, color: r.color, whiteSpace: "nowrap", direction: r.ltr ? "ltr" : undefined }}>{r.amountLabel}</div>
@@ -983,8 +987,12 @@ function AddMoneyForm({ currency, balances, onClose, onSave }: { currency: strin
   const [date, setDate] = useState(today());
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const submitLock = useSubmitLock();
   function submit() {
-    if (!(parseAmountInput(amount) > 0)) return setError("יש להזין סכום גדול מ-0");
+    if (submitLock.isLocked()) return;
+    const amountError = amountInputError(amount);
+    if (amountError) return setError(amountError);
+    submitLock.lock();
     onSave(ccy, parseAmountInput(amount), source, date, note);
   }
   return (
@@ -1003,7 +1011,7 @@ function AddMoneyForm({ currency, balances, onClose, onSave }: { currency: strin
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={inputStyle()} />
         </Field>
         <Field label="הערה (לא חובה)">
-          <input value={note} onChange={(e) => setNote(e.target.value)} style={inputStyle()} />
+          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} style={inputStyle()} />
         </Field>
         {error ? (
           <div id="add-money-sheet-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>
@@ -1018,16 +1026,20 @@ function AddMoneyForm({ currency, balances, onClose, onSave }: { currency: strin
   );
 }
 
-function ReduceMoneyForm({ currency, balance, onClose, onSave }: { currency: string; balance: number; onClose: () => void; onSave: (currency: string, amount: number, note: string) => void }) {
+function ReduceMoneyForm({ currency, balance, onClose, onSave }: { currency: string; balance: number; onClose: () => void; onSave: (currency: string, amount: number, note: string) => boolean }) {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const meta = currencyMeta(currency);
+  const submitLock = useSubmitLock();
   function submit() {
+    if (submitLock.isLocked()) return;
+    const amountError = amountInputError(amount);
+    if (amountError) return setError(amountError);
     const n = parseAmountInput(amount);
-    if (!(n > 0)) return setError("יש להזין סכום גדול מ-0");
     if (n > balance) return setError("הסכום גדול מהיתרה הזמינה");
-    onSave(currency, n, note);
+    submitLock.lock();
+    if (!onSave(currency, n, note)) submitLock.release();
   }
   return (
     <Sheet title={`הפחתת כסף — ${meta.name}`} onClose={onClose}>
@@ -1037,7 +1049,7 @@ function ReduceMoneyForm({ currency, balance, onClose, onSave }: { currency: str
           <input type="text" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setError(null); }} onFocus={(e) => e.target.select()} aria-invalid={error ? true : undefined} aria-describedby={error ? "reduce-money-error" : undefined} style={error ? { ...inputStyle(), borderColor: COLOR.danger } : inputStyle()} />
         </Field>
         <Field label="סיבה (לא חובה)">
-          <input value={note} onChange={(e) => setNote(e.target.value)} style={inputStyle()} />
+          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} style={inputStyle()} />
         </Field>
         {error ? (
           <div id="reduce-money-error" role="alert" style={{ color: COLOR.danger, fontSize: "12.5px" }}>
@@ -1063,7 +1075,7 @@ function ConvertForm({
   rates: { status: "loading" | "success" | "error"; data: DemoCurrencyResult | null };
   defaultFrom: string;
   onClose: () => void;
-  onSave: (fromCcy: string, fromAmount: number, toCcy: string, toAmount: number, fee: number, location: string, dateTime: string) => void;
+  onSave: (fromCcy: string, fromAmount: number, toCcy: string, toAmount: number, fee: number, location: string, dateTime: string) => boolean;
 }) {
   const [fromCcy, setFromCcy] = useState(balances.some((b) => b.code === defaultFrom) ? defaultFrom : balances[0]?.code ?? "ILS");
   const [fromAmount, setFromAmount] = useState("");
@@ -1085,13 +1097,21 @@ function ConvertForm({
   })();
   const canSave = toCcy != null && parseAmountInput(fromAmount) > 0 && parseAmountInput(toAmount) > 0 && parseAmountInput(fromAmount) <= fromBalance;
   const [error, setError] = useState<{ field: "to" | "from" | "toAmount" | "fee"; message: string } | null>(null);
+  const submitLock = useSubmitLock();
   function submit() {
+    if (submitLock.isLocked()) return;
     if (!toCcy) return setError({ field: "to", message: "יש לבחור מטבע יעד" });
-    if (!(parseAmountInput(fromAmount) > 0)) return setError({ field: "from", message: "יש להזין סכום שנמסר גדול מ-0" });
+    if (!fromAmount.trim()) return setError({ field: "from", message: "יש להזין סכום שנמסר גדול מ-0" });
+    const fromError = amountInputError(fromAmount);
+    if (fromError) return setError({ field: "from", message: fromError });
     if (parseAmountInput(fromAmount) > fromBalance) return setError({ field: "from", message: "היתרה במטבע המקור אינה מספיקה" });
-    if (!(parseAmountInput(toAmount) > 0)) return setError({ field: "toAmount", message: "יש להזין את הסכום שהתקבל בפועל" });
-    if (fee.trim() !== "" && !(parseAmountInput(fee) >= 0)) return setError({ field: "fee", message: "העמלה חייבת להיות מספר 0 ומעלה (או להשאיר ריק)" });
-    onSave(fromCcy, parseAmountInput(fromAmount), toCcy, parseAmountInput(toAmount), parseAmountInput(fee) || 0, location, dateTime);
+    if (!toAmount.trim()) return setError({ field: "toAmount", message: "יש להזין את הסכום שהתקבל בפועל" });
+    const toError = amountInputError(toAmount);
+    if (toError) return setError({ field: "toAmount", message: toError });
+    const feeError = fee.trim() !== "" ? amountInputError(fee, { allowZero: true }) : null;
+    if (feeError) return setError({ field: "fee", message: `עמלה: ${feeError}` });
+    submitLock.lock();
+    if (!onSave(fromCcy, parseAmountInput(fromAmount), toCcy, parseAmountInput(toAmount), parseAmountInput(fee) || 0, location, dateTime)) submitLock.release();
   }
 
   function swap() {
@@ -1155,7 +1175,7 @@ function ConvertForm({
           <input type="text" inputMode="decimal" value={fee} onChange={(e) => { setFee(e.target.value); setError(null); }} onFocus={(e) => e.target.select()} aria-invalid={error?.field === "fee" ? true : undefined} aria-describedby={error?.field === "fee" ? "convert-sheet-error" : undefined} style={error?.field === "fee" ? { ...inputStyle(), borderColor: COLOR.danger } : inputStyle()} />
         </Field>
         <Field label="מקום ההמרה (לא חובה)">
-          <input value={location} onChange={(e) => setLocation(e.target.value)} style={inputStyle()} />
+          <input value={location} onChange={(e) => setLocation(e.target.value)} maxLength={120} style={inputStyle()} />
         </Field>
         <Field label="תאריך ושעה">
           <input type="datetime-local" value={dateTime} onChange={(e) => setDateTime(e.target.value)} style={inputStyle()} />
@@ -1211,7 +1231,7 @@ function HistorySheet({
         <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
           {rows.map((r, i) => (
             <div key={i} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px", borderRadius: "10px", background: "#0e1930", border: `1px solid ${COLOR.cardBorder}` }}>
-              <div>
+              <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
                 <div style={{ fontSize: "13px", fontWeight: 700, color: "#fff" }}>{r.label}</div>
                 <div style={{ fontSize: "10.5px", color: COLOR.textMuted }}>{r.dateTime}</div>
               </div>
@@ -1234,10 +1254,12 @@ function AddCardForm({ initial, onClose, onSave }: { initial: CreditCardInfo | n
   const [isPrimary, setIsPrimary] = useState(initial?.isPrimary ?? false);
   const canSave = nickname.trim().length > 0 && /^\d{4}$/.test(last4);
   const [error, setError] = useState<{ field: "nickname" | "last4" | "feePercent"; message: string } | null>(null);
+  const submitLock = useSubmitLock();
   function submit() {
     if (!nickname.trim()) return setError({ field: "nickname", message: "יש להזין כינוי לכרטיס" });
     if (!/^\d{4}$/.test(last4)) return setError({ field: "last4", message: "יש להזין בדיוק 4 ספרות אחרונות של הכרטיס" });
     if (feePercent && !(parseAmountInput(feePercent) >= 0)) return setError({ field: "feePercent", message: "עמלת ההמרה חייבת להיות מספר 0 ומעלה (או להשאיר ריק)" });
+    if (!submitLock.lock()) return;
     onSave({ nickname, issuer, last4, currency, feePercent: feePercent ? parseAmountInput(feePercent) : undefined, color, isPrimary });
   }
 
@@ -1248,10 +1270,10 @@ function AddCardForm({ initial, onClose, onSave }: { initial: CreditCardInfo | n
           לעולם לא נשמרים מספר כרטיס מלא, תוקף או קוד אבטחה — רק 4 הספרות האחרונות.
         </div>
         <Field label="שם/כינוי הכרטיס">
-          <input value={nickname} onChange={(e) => { setNickname(e.target.value); setError(null); }} placeholder="לדוגמה: ויזה הנסיעות" aria-invalid={error?.field === "nickname" ? true : undefined} aria-describedby={error?.field === "nickname" ? "card-sheet-error" : undefined} style={error?.field === "nickname" ? { ...inputStyle(), borderColor: COLOR.danger } : inputStyle()} />
+          <input value={nickname} maxLength={40} onChange={(e) => { setNickname(e.target.value); setError(null); }} placeholder="לדוגמה: ויזה הנסיעות" aria-invalid={error?.field === "nickname" ? true : undefined} aria-describedby={error?.field === "nickname" ? "card-sheet-error" : undefined} style={error?.field === "nickname" ? { ...inputStyle(), borderColor: COLOR.danger } : inputStyle()} />
         </Field>
         <Field label="חברה מנפיקה">
-          <input value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="לדוגמה: ויזה כאל" style={inputStyle()} />
+          <input value={issuer} maxLength={60} onChange={(e) => setIssuer(e.target.value)} placeholder="לדוגמה: ויזה כאל" style={inputStyle()} />
         </Field>
         <Field label="4 ספרות אחרונות בלבד">
           <input value={last4} onChange={(e) => { setLast4(e.target.value.replace(/\D/g, "").slice(0, 4)); setError(null); }} inputMode="numeric" aria-invalid={error?.field === "last4" ? true : undefined} aria-describedby={error?.field === "last4" ? "card-sheet-error" : undefined} style={error?.field === "last4" ? { ...inputStyle(), borderColor: COLOR.danger } : inputStyle()} />

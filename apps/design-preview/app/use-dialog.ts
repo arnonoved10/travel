@@ -4,18 +4,30 @@ import { useEffect, useRef } from "react";
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
-// הרכיב האחרון שקיבל פוקוס מחוץ לחלונות — כדי להחזיר אליו את הפוקוס גם כששדה
-// בתוך החלון (autoFocus) תפס אותו לפני שהאפקט רץ.
-let lastOutsideFocus: HTMLElement | null = null;
+// היסטוריית הפוקוס האחרונה — כדי להחזיר את הפוקוס לכפתור שפתח את החלון גם
+// כששדה בתוך החלון (autoFocus) תפס אותו לפני שהאפקט רץ, וגם כשהכפתור עצמו
+// נמצא בתוך חלון אחר (חלון בתוך חלון).
+const focusHistory: HTMLElement[] = [];
 if (typeof document !== "undefined") {
   document.addEventListener(
     "focusin",
     (e) => {
       const t = e.target;
-      if (t instanceof HTMLElement && !t.closest('[aria-modal="true"]')) lastOutsideFocus = t;
+      if (!(t instanceof HTMLElement)) return;
+      focusHistory.push(t);
+      if (focusHistory.length > 20) focusHistory.shift();
     },
     true,
   );
+}
+
+/** האלמנט האחרון שהיה בפוקוס מחוץ לחלון הזה (ועדיין בדף). */
+function lastFocusOutside(panel: HTMLElement): HTMLElement | null {
+  for (let i = focusHistory.length - 1; i >= 0; i--) {
+    const el = focusHistory[i]!;
+    if (el.isConnected && !panel.contains(el) && el !== document.body) return el;
+  }
+  return null;
 }
 
 /**
@@ -37,7 +49,7 @@ export function useDialog<T extends HTMLElement = HTMLDivElement>(onClose: () =>
     const panel = ref.current;
     if (!active || !panel) return;
     const active0 = document.activeElement;
-    const opener = active0 instanceof HTMLElement && !panel.contains(active0) && active0 !== document.body ? active0 : lastOutsideFocus;
+    const opener = active0 instanceof HTMLElement && !panel.contains(active0) && active0 !== document.body ? active0 : lastFocusOutside(panel);
     // אם רכיב בתוך החלון כבר קיבל פוקוס (autoFocus) — לא דורסים אותו.
     if (!panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
 

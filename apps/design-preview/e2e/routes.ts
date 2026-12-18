@@ -8,5 +8,5 @@ export const ROUTES = [
   "/notifications", "/packing", "/planner", "/privacy", "/profile", "/register", "/rental", "/route", "/route/reorder", "/search", "/settings",
   "/stats", "/terms", "/tracker", "/transport", `/trips/${T}/companions`, `/trips/${T}`, `/trips/${T}/plan/add`, `/trips/${T}/plan`,
   `/trips/${T}/report`, "/trips/new", "/trips", "/wallet/add", `/wallet/cards/${ids.card}`, "/wallet/cards", "/wallet/convert", "/wallet/currency/EUR",
-  "/wallet/deposit/new", "/wallet/deposits", "/wallet/expense/batch", "/wallet/expense/new", "/wallet/expense/scan", "/wallet/history", "/wallet", "/wallet/reports", "/weather",
+  "/wallet/deposit/new", "/wallet/deposits", "/wallet/expense/batch", "/wallet/expense/new", "/wallet/expense/scan", "/wallet/history", "/wallet", "/wallet/reports", "/weather", "/shared/test-token-0000",
 ];

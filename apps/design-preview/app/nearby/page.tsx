@@ -6,6 +6,7 @@ import { ScreenShell, ScreenHeader, PillTabs, Card, PrimaryButton, SecondaryButt
 import { saveActivity, type TripActivity } from "../trip-content";
 import { today, nextId } from "../wallet-data";
 import { currentScopeTripId } from "../trips-data";
+import { useSubmitLock } from "../use-submit-lock";
 import { nearbyPlacesAction, type NearbyPlace } from "../actions";
 import { nearbyUtilityPlacesAction, type UtilityPlaceCategory } from "../map/utility-places-actions";
 import { haversineKm, formatKm, type LatLon } from "../map/geo-utils";
@@ -79,6 +80,7 @@ function directionsUrl(from: LatLon, to: LatLon): string {
  * במזהי-עצירות של הטיול, לא במזהי OSM. */
 export default function NearbyScreen() {
   const router = useRouter();
+  const saveLock = useSubmitLock();
   const [status, setStatus] = useState<Status>({ kind: "locating" });
   const [filter, setFilter] = useState<Filter>("all");
   const [liked, setLiked] = useState<Set<string>>(new Set());
@@ -159,7 +161,7 @@ export default function NearbyScreen() {
 
   function handleSaveToPlan() {
     const selected = places.filter((p) => liked.has(p.key));
-    if (selected.length === 0) return;
+    if (selected.length === 0 || !saveLock.lock()) return;
     const tripId = currentScopeTripId();
     for (const p of selected) {
       saveActivity(tripId, today(), { id: nextId("act"), time: "12:00", durationLabel: "שעה", title: p.name, category: ACTIVITY_CATEGORY[p.category], location: p.name, notes: "נוסף ממסך המלצות בסביבה" });

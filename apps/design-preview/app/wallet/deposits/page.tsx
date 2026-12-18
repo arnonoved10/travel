@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { ScreenShell, ScreenHeader, Card, Badge, Money, PrimaryButton, COLOR, SPACE } from "../../design-system";
 import { formatMoney, today, PAYMENT_METHOD_LABEL } from "../../wallet-data";
 import { useWalletStore } from "../../wallet-store";
+import { ToastBar } from "../../toast-bar";
 
 /** רשימת הפיקדונות — פתוחים (עדיין אצל המלון/השכרת הרכב) מודגשים למעלה,
  * במיוחד אם תאריך ההחזר הצפוי הגיע/עבר, כדי "לתזכר" — לפי בקשה מפורשת. */
@@ -38,7 +39,7 @@ export default function DepositsScreen() {
                 <Card key={d.id} style={{ borderColor: isDue ? COLOR.warning : undefined }}>
                   <div onClick={() => router.push(`/wallet/deposit/new?edit=${d.id}`)} style={{ cursor: "pointer" }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                      <span style={{ fontSize: "13.5px", fontWeight: 700, color: COLOR.textPrimary }}>{d.title}</span>
+                      <span style={{ fontSize: "13.5px", fontWeight: 700, color: COLOR.textPrimary, minWidth: 0, overflowWrap: "anywhere" }}>{d.title}</span>
                       <span style={{ fontSize: "14px", fontWeight: 700, color: COLOR.textPrimary }}>
                         <Money text={formatMoney(d.amount, d.currency)} />
                       </span>
@@ -70,7 +71,7 @@ export default function DepositsScreen() {
             {returned.map((d) => (
               <Card key={d.id} onClick={() => router.push(`/wallet/deposit/new?edit=${d.id}`)} style={{ cursor: "pointer", opacity: 0.75 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary }}>{d.title}</span>
+                  <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary, minWidth: 0, overflowWrap: "anywhere" }}>{d.title}</span>
                   <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.success }}>
                     ✓ הוחזר <Money text={formatMoney(d.amount, d.currency)} />
                   </span>
@@ -83,6 +84,8 @@ export default function DepositsScreen() {
           </div>
         </div>
       ) : null}
+      {/* הודעת "בטל" אחרי מחיקת פיקדון ממסך העריכה (שעובר לכאן מיד) */}
+      <ToastBar toast={store.toast} />
     </ScreenShell>
   );
 }

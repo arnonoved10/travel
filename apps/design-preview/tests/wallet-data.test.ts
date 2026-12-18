@@ -108,10 +108,10 @@ describe("categoryColor", () => {
 
 describe("backup / CSV", () => {
   it("parseBackupJSON validates and defaults", () => {
-    expect(parseBackupJSON("not json")).toBeNull();
-    expect(parseBackupJSON("{}")).toBeNull();
-    const s = parseBackupJSON(JSON.stringify({ balances: [], expenses: [], budget: { amount: "x", currency: "ILS" } }))!;
-    expect(s).toMatchObject({ cards: [], additions: [], conversions: [], receipts: {}, baseCurrency: "ILS", budget: null });
+    expect(parseBackupJSON("not json")).toMatchObject({ ok: false, reason: "invalid-json" });
+    expect(parseBackupJSON("{}")).toMatchObject({ ok: false, reason: "invalid-structure" });
+    const r = parseBackupJSON(JSON.stringify({ balances: [], expenses: [] }));
+    expect(r.ok && r.state).toMatchObject({ cards: [], additions: [], conversions: [], receipts: {}, baseCurrency: "ILS", budget: null });
   });
   it("CSV escapes quotes and commas", () => {
     const e: Expense = { id: "e1", title: 'ארוחה "טובה", ערב', category: "מסעדות", currency: "EUR", amount: 12.5, date: "2026-12-17", paymentMethod: "cash" };

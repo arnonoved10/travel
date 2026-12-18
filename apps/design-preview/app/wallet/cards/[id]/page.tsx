@@ -5,6 +5,7 @@ import { ScreenShell, ScreenHeader, Card, Badge, Money, PrimaryButton, DangerBut
 import { formatMoney, currencyMeta } from "../../../wallet-data";
 import { useWalletStore } from "../../../wallet-store";
 import { isPaidByMe } from "../../../split-logic";
+import { ToastBar } from "../../../toast-bar";
 
 /** פיקדון בכרטיס: כל עוד לא הוחזר הוא נספר כמוחזק על הכרטיס (מציג "מוחזק"),
  * וברגע שהוא מסומן כהוחזר הוא לא נספר יותר בסכום המוחזק אלא מוצג כשורת
@@ -23,7 +24,10 @@ export default function CardDetailsScreen() {
     return (
       <ScreenShell>
         <ScreenHeader title="פרטי כרטיס" />
+        {/* אחרי מחיקה נשארים כאן, כדי שהודעת "בטל" תהיה זמינה; ביטול מחזיר את הכרטיס למסך. */}
+        <ToastBar toast={store.toast} />
         <Card style={{ textAlign: "center", color: COLOR.textSecondary }}>הכרטיס לא נמצא</Card>
+        <PrimaryButton onClick={() => router.push("/wallet/cards")}>חזרה לכרטיסים</PrimaryButton>
       </ScreenShell>
     );
   }
@@ -168,7 +172,6 @@ export default function CardDetailsScreen() {
         onClick={() => {
           if (confirm(store.cardDeleteConfirmText(card.id))) {
             store.deleteCard(card.id);
-            router.push("/wallet/cards");
           }
         }}
       >

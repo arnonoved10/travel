@@ -413,7 +413,9 @@ create policy dp_user_kv_delete_own on public.dp_user_kv for delete to authentic
 
 -- מגבלת כמות לכל משתמש: עד 5,000 מפתחות (כולל מחיקות) ועד 20MB בסך הכול.
 -- מחיקה (tombstone) תמיד מותרת — היא רק מקטינה את הנפח, וכך גם "מחיקת כל
--- הנתונים" זולה. השגיאה מתחילה ב-dp_quota_exceeded — הלקוח מציג הודעה בעברית.
+-- הנתונים" זולה. אבל מחיקה תמיד ריקה: הטריגר מאפס את הערך, כך ש-insert/update
+-- ישיר דרך REST עם deleted=true וערך של 2MB לא עוקף את המכסה (security.md, H2).
+-- השגיאה מתחילה ב-dp_quota_exceeded — הלקוח מציג הודעה בעברית.
 create or replace function public.dp_user_kv_quota()
 returns trigger
 language plpgsql
@@ -425,6 +427,8 @@ declare
   v_bytes bigint;
 begin
   if new.deleted then
+    new.value := null;
+    new.is_default := false;
     return new;
   end if;
   select count(*), coalesce(sum(octet_length(coalesce(k.value::text, ''))), 0)
@@ -444,6 +448,12 @@ $$;
 drop trigger if exists dp_user_kv_quota on public.dp_user_kv;
 create trigger dp_user_kv_quota before insert or update on public.dp_user_kv
   for each row execute function public.dp_user_kv_quota();
+
+-- שכבה שנייה מעבר לטריגר: אילוץ שמחיקה ריקה. קודם מנקים מחיקות ישנות עם
+-- תוכן (אם נכתבו לפני התיקון), כדי שהאילוץ ייווצר נקי. בטוח להרצה חוזרת.
+update public.dp_user_kv set value = null where deleted and value is not null;
+alter table public.dp_user_kv drop constraint if exists dp_user_kv_tombstone_empty;
+alter table public.dp_user_kv add constraint dp_user_kv_tombstone_empty check (not deleted or value is null);
 
 -- דחיפה במנה אחת. שורה נכתבת רק אם: היא אמיתית והקיימת ברירת-מחדל (ברירת-
 -- מחדל לעולם לא גוברת על ערך אמיתי, בכל כיוון), או שזמנה לא ישן מהקיימת ואין
@@ -505,17 +515,47 @@ returns trigger
 language plpgsql
 security invoker
 set search_path = ''
-as $
+as $$
 begin
   new.expires_at := least(coalesce(new.expires_at, now() + interval '90 days'), now() + interval '180 days');
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists dp_shared_trips_clamp_expiry on public.dp_shared_trips;
 create trigger dp_shared_trips_clamp_expiry before insert or update on public.dp_shared_trips
   for each row execute function public.dp_shared_trips_clamp_expiry();
 create index if not exists dp_shared_trips_owner_trip on public.dp_shared_trips (user_id, trip_id) where not revoked;
+
+-- מגבלת קישורים למשתמש: עד 50 שורות (כל שורה עד 1MB → עד ~50MB למשתמש).
+-- לפני הספירה נמחקים הקישורים של המשתמש שבוטלו או שפג תוקפם — כך משתמש רגיל
+-- לא נחסם בגלל קישורים ישנים, ותוקף לא יכול לעקוף את המגבלה עם expires_at
+-- בעבר. נעילה לפי משתמש (advisory, עד סוף הטרנזקציה) מונעת מרוץ בין
+-- הכנסות מקבילות. security invoker — RLS חל, אז נמחקות רק שורות של המשתמש.
+-- (security.md, H2)
+create or replace function public.dp_shared_trips_quota()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_links integer;
+begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('dp_shared_trips_quota:' || new.user_id::text));
+  delete from public.dp_shared_trips as s
+  where s.user_id = new.user_id and (s.revoked or s.expires_at <= now());
+  select count(*) into v_links from public.dp_shared_trips as s where s.user_id = new.user_id;
+  if v_links + 1 > 50 then
+    raise exception 'dp_quota_exceeded: too many share links (max 50)';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists dp_shared_trips_quota on public.dp_shared_trips;
+create trigger dp_shared_trips_quota before insert on public.dp_shared_trips
+  for each row execute function public.dp_shared_trips_quota();
 
 alter table public.dp_shared_trips enable row level security;
 
@@ -563,7 +603,7 @@ returns integer
 language sql
 security invoker
 set search_path = ''
-as $
+as $$
   with kv as (
     update public.dp_user_kv
       set value = null, deleted = true, is_default = false,
@@ -575,7 +615,7 @@ as $
     returning 1
   )
   select ((select count(*) from kv) + 0 * (select count(*) from shares))::integer;
-$;
+$$;
 
 revoke all on function public.dp_kv_delete_all() from public, anon;
 grant execute on function public.dp_kv_delete_all() to authenticated;

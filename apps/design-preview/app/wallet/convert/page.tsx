@@ -4,8 +4,9 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ScreenShell, ScreenHeader, Card, Field, PrimaryButton, Money, COLOR, SPACE, inputStyle } from "../../design-system";
 import { CurrencyPickerButton } from "../../pickers";
-import { formatMoney, today, nowTime, defaultCurrencyPriority, parseAmountInput } from "../../wallet-data";
+import { formatMoney, today, nowTime, defaultCurrencyPriority, parseAmountInput, amountInputError, amountToInput, MAX_AMOUNT } from "../../wallet-data";
 import { useWalletStore } from "../../wallet-store";
+import { useSubmitLock } from "../../use-submit-lock";
 
 export default function ConvertScreen() {
   return (
@@ -43,6 +44,7 @@ function ConvertForm() {
   const [feeError, setFeeError] = useState<string | null>(null);
   const prefilled = useRef(false);
   const toTouched = useRef(false);
+  const submitLock = useSubmitLock();
   function selectTo(code: string) {
     toTouched.current = true;
     setTo(code);
@@ -53,9 +55,9 @@ function ConvertForm() {
       prefilled.current = true;
       setFrom(editing.fromCurrency);
       setTo(editing.toCurrency);
-      setFromText(String(editing.fromAmount));
-      setToText(String(editing.toAmount));
-      setFeeText(editing.fee != null ? String(editing.fee) : "");
+      setFromText(amountToInput(editing.fromAmount));
+      setToText(amountToInput(editing.toAmount));
+      setFeeText(editing.fee != null ? amountToInput(editing.fee) : "");
       const [d, t] = editing.dateTime.includes("T") ? editing.dateTime.split("T") : [editing.dateTime, nowTime()];
       setDate(d!);
       setTime((t ?? nowTime()).slice(0, 5));
@@ -75,32 +77,54 @@ function ConvertForm() {
   const effectiveToAmount = toAmount > 0 ? toAmount : marketRate != null ? Math.round(fromAmount * marketRate * 100) / 100 : 0;
 
   if (!store.hydrated) return null;
-  if (isEditMode && !editing) return null;
+  if (isEditMode && !editing) {
+    return (
+      <ScreenShell>
+        <ScreenHeader title="עריכת המרה" />
+        <Card style={{ textAlign: "center", color: COLOR.textSecondary }}>ההמרה לא נמצאה</Card>
+        <PrimaryButton onClick={() => router.push("/wallet")}>חזרה לארנק</PrimaryButton>
+      </ScreenShell>
+    );
+  }
 
   const canSubmit = effectiveToAmount > 0 && fromAmount > 0;
 
   function handleSubmit() {
+    if (submitLock.isLocked()) return;
+    const feeErr = feeText.trim() === "" ? null : amountInputError(feeText, { allowZero: true });
+    if (feeErr) return setFeeError(feeErr);
     const fee = feeText.trim() === "" ? 0 : parseAmountInput(feeText);
-    if (!Number.isFinite(fee) || fee < 0) return setFeeError("העמלה חייבת להיות מספר 0 ומעלה (או להשאיר ריק)");
     setFeeError(null);
-    if (toText.trim() !== "" && !Number.isFinite(parseAmountInput(toText))) return setError("הסכום שיתקבל אינו מספר תקין");
+    // סכום לא-ריק אבל לא-תקין (דו-משמעי / 1e3 / שלילי / ענק) — הודעה מדויקת, לא "יש להזין סכום גדול מ-0".
+    const fromErr = fromText.trim() !== "" ? amountInputError(fromText) : null;
+    if (fromErr) return setError(fromErr);
+    if (toText.trim() !== "") {
+      const toErr = amountInputError(toText);
+      if (toErr) return setError(`הסכום שיתקבל: ${toErr}`);
+    }
+    if (effectiveToAmount > MAX_AMOUNT) return setError(`הסכום שיתקבל גדול מדי — המקסימום הוא ${MAX_AMOUNT.toLocaleString("en-US")}`);
     if (!canSubmit) {
       if (rateStillLoading) return setError("שער ההמרה עדיין נטען — נסו שוב בעוד רגע");
       if (rateUnavailable) return setError(`אין שער חי זמין ל-${to} כרגע — יש להזין ידנית את הסכום שהתקבל בפועל בשדה "אל"`);
       return setError(fromAmount > 0 ? "יש להזין סכום תקין שיתקבל" : "יש להזין סכום גדול מ-0 להמרה");
     }
     const dateTime = `${date}T${time}:00`;
+    submitLock.lock();
     const ok = isEditMode
       ? store.updateConversion(editId!, from, fromAmount, to, effectiveToAmount, fee, "", dateTime)
       : store.convertCurrency(from, fromAmount, to, effectiveToAmount, fee, "", dateTime);
-    if (!ok) return setError("היתרה במטבע המקור אינה מספיקה");
+    if (!ok) {
+      submitLock.release();
+      return setError("היתרה במטבע המקור אינה מספיקה");
+    }
     router.push("/wallet");
   }
 
   function handleDelete() {
     if (!editing) return;
     if (!confirm(`למחוק את ההמרה ל-${to}?`)) return;
-    store.deleteConversion(editing.id);
+    // המסך נסגר מיד — ההודעה עם "בטל" עוברת למסך הארנק.
+    store.deleteConversion(editing.id, { carryToNextScreen: true });
     router.push("/wallet");
   }
 

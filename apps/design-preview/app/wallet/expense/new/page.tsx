@@ -2,10 +2,11 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ScreenShell, ScreenHeader, PillTabs, IconPill, Field, PrimaryButton, CameraIcon, inputStyle, textareaStyle, COLOR, SPACE } from "../../../design-system";
+import { ScreenShell, ScreenHeader, PillTabs, IconPill, Field, PrimaryButton, Card, CameraIcon, inputStyle, textareaStyle, COLOR, SPACE } from "../../../design-system";
 import { CurrencyPickerButton } from "../../../pickers";
 import { runDemoReceiptOcrAction } from "../../../actions";
-import { compressImageFile, today, nowTime, defaultCurrencyPriority, allCategories, addCustomCategory, categoryColor, CATEGORY_GROUPS, BUILTIN_CATEGORIES, type Category, type PaymentMethod, type Expense, parseAmountInput } from "../../../wallet-data";
+import { compressImageFile, today, nowTime, defaultCurrencyPriority, allCategories, addCustomCategory, categoryColor, CATEGORY_GROUPS, BUILTIN_CATEGORIES, type Category, type PaymentMethod, type Expense, parseAmountInput, amountInputError, amountToInput, MAX_AMOUNT } from "../../../wallet-data";
+import { useSubmitLock } from "../../../use-submit-lock";
 import { useWalletStore } from "../../../wallet-store";
 import { getImage } from "../../../image-store";
 import { SplitFields, emptySplitState, splitFieldsForSave, type SplitFormState } from "../split-fields";
@@ -88,6 +89,7 @@ function AddExpenseForm() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const prefilled = useRef(false);
   const currencyTouched = useRef(false);
+  const submitLock = useSubmitLock();
 
   useEffect(() => {
     if (typeof window !== "undefined" && window.location.search.includes("autoCamera=1")) {
@@ -128,8 +130,8 @@ function AddExpenseForm() {
       setMerchant(editing.merchant ?? "");
       setCategory(editing.category);
       setCurrency(editing.currency);
-      setAmount(String(editing.amount));
-      setTip(editing.tipAmount ? String(editing.tipAmount) : "");
+      setAmount(amountToInput(editing.amount));
+      setTip(editing.tipAmount ? amountToInput(editing.tipAmount) : "");
       setDate(editing.date);
       setTime(editing.time ?? nowTime());
       setMethod(editing.paymentMethod === "credit" ? "credit" : "cash");
@@ -221,16 +223,32 @@ function AddExpenseForm() {
   }
 
   if (!store.hydrated) return null;
-  if (isEditMode && !editing) return null;
+  if (isEditMode && !editing) {
+    return (
+      <ScreenShell>
+        <ScreenHeader title="עריכת הוצאה" />
+        <Card style={{ textAlign: "center", color: COLOR.textSecondary }}>ההוצאה לא נמצאה</Card>
+        <PrimaryButton onClick={() => router.push("/wallet")}>חזרה לארנק</PrimaryButton>
+      </ScreenShell>
+    );
+  }
+
+  const amountError = amountInputError(amount);
+  const tipError = tip.trim() ? amountInputError(tip, { allowZero: true }) : null;
+  const TIP_TOO_BIG = "הטיפ לא יכול להיות גדול מהסכום הכולל";
+  const amountFieldInvalid = !!error && (error === amountError || error === TIP_TOO_BIG);
 
   // שותף שילם → זה לא אמצעי-התשלום/הכרטיס שלי: מסתירים את הבחירה ולא
   // שומרים cardId, כדי שההוצאה לא "תנחת" על הכרטיס הראשי שלי.
   const companionPaid = split.shared && split.paidBy !== ME_ID;
 
   function handleSave() {
+    if (submitLock.isLocked()) return;
     if (!title.trim()) return setError("יש להזין שם הוצאה");
-    if (!(parseAmountInput(amount) > 0)) return setError("יש להזין סכום גדול מ-0");
-    if (tipMode === "included" && tip && parseAmountInput(tip) > parseAmountInput(amount)) return setError("הטיפ לא יכול להיות גדול מהסכום הכולל");
+    if (amountError) return setError(amountError);
+    if (tipError) return setError(`טיפ: ${tipError}`);
+    if (tipMode === "included" && tip && parseAmountInput(tip) > parseAmountInput(amount)) return setError(TIP_TOO_BIG);
+    if (tipMode === "separate" && parseAmountInput(amount) + (parseAmountInput(tip) || 0) > MAX_AMOUNT) return setError(`הסכום גדול מדי — המקסימום הוא ${MAX_AMOUNT.toLocaleString("en-US")}`);
     const tipForSplit = tip && parseAmountInput(tip) > 0 ? parseAmountInput(tip) : 0;
     const splitResult = splitFieldsForSave(split, tipMode === "separate" ? parseAmountInput(amount) + tipForSplit : parseAmountInput(amount));
     if (!splitResult.ok) return setError(splitResult.error);
@@ -240,6 +258,7 @@ function AddExpenseForm() {
     // כדי שיתרת הארנק/כרטיס תרד בדיוק לפי מה שבאמת שולם.
     const tipValue = tip && parseAmountInput(tip) > 0 ? parseAmountInput(tip) : 0;
     const finalAmount = tipMode === "separate" ? parseAmountInput(amount) + tipValue : parseAmountInput(amount);
+    submitLock.lock();
     store.saveExpense(
       { title: title.trim(), merchant: merchant || undefined, category, currency, amount: finalAmount, tipAmount: tipValue > 0 ? tipValue : undefined, date, time, paymentMethod: companionPaid ? "other" : method, cardId: companionPaid ? undefined : selectedCardId, notes: notes || undefined, ...splitResult.fields },
       receiptDataUrl,
@@ -280,7 +299,7 @@ function AddExpenseForm() {
                 onClick={() => pickSuggestion(e)}
                 style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "2px", padding: "8px 13px", borderRadius: "12px", background: COLOR.card, border: `1px solid ${COLOR.border}`, color: COLOR.textPrimary, cursor: "pointer" }}
               >
-                <span style={{ fontSize: "12.5px", fontWeight: 700 }}>{e.title}</span>
+                <span style={{ fontSize: "12.5px", fontWeight: 700, maxWidth: "160px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.title}</span>
                 <span style={{ fontSize: "10px", color: COLOR.textSecondary }}>{e.category}</span>
               </button>
             ))}
@@ -301,12 +320,12 @@ function AddExpenseForm() {
             priorityCodes={defaultCurrencyPriority(store.localCurrency.currencyCode)}
           />
         </div>
-        <input type="text" inputMode="decimal" aria-label="סכום" aria-invalid={(error === "יש להזין סכום גדול מ-0" || error === "הטיפ לא יכול להיות גדול מהסכום הכולל") ? true : undefined} aria-describedby={(error === "יש להזין סכום גדול מ-0" || error === "הטיפ לא יכול להיות גדול מהסכום הכולל") ? "expense-error" : undefined} value={amount} onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()} placeholder="0" style={{ ...inputStyle, flex: 1, minWidth: 0, textAlign: "left", fontSize: "20px", fontWeight: 700 }} />
+        <input type="text" inputMode="decimal" aria-label="סכום" aria-invalid={amountFieldInvalid ? true : undefined} aria-describedby={amountFieldInvalid ? "expense-error" : undefined} value={amount} onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()} placeholder="0" style={{ ...inputStyle, flex: 1, minWidth: 0, textAlign: "left", fontSize: "20px", fontWeight: 700 }} />
       </div>
 
       <Field label="טיפ (אופציונלי)">
         <div style={{ display: "flex", gap: SPACE.sm }}>
-          <input type="text" inputMode="decimal" value={tip} onChange={(e) => setTip(e.target.value)} onFocus={(e) => e.target.select()} placeholder="0" style={{ ...inputStyle, flex: 1, textAlign: "left" }} />
+          <input type="text" inputMode="decimal" aria-label="טיפ" aria-invalid={error && tipError ? true : undefined} aria-describedby={error && tipError ? "expense-error" : undefined} value={tip} onChange={(e) => setTip(e.target.value)} onFocus={(e) => e.target.select()} placeholder="0" style={{ ...inputStyle, flex: 1, textAlign: "left" }} />
           <div style={{ display: "flex", borderRadius: "12px", overflow: "hidden", border: `1px solid ${COLOR.border}`, flexShrink: 0 }}>
             <button
               type="button"
@@ -408,6 +427,7 @@ function AddExpenseForm() {
                 setCategoryError(null);
               }}
               placeholder="שם קטגוריה חדשה (למשל: מסאז')"
+              maxLength={40}
               aria-label="שם קטגוריה חדשה"
               aria-invalid={categoryError ? true : undefined} aria-describedby={categoryError ? "new-category-error" : undefined}
               autoFocus
@@ -442,7 +462,7 @@ function AddExpenseForm() {
       />
 
       <Field label="שם ההוצאה">
-        <input value={title} aria-invalid={error === "יש להזין שם הוצאה" ? true : undefined} aria-describedby={error === "יש להזין שם הוצאה" ? "expense-error" : undefined} onChange={(e) => setTitle(e.target.value)} placeholder="לדוגמה: מסעדת רעמן" style={inputStyle} />
+        <input value={title} aria-invalid={error === "יש להזין שם הוצאה" ? true : undefined} aria-describedby={error === "יש להזין שם הוצאה" ? "expense-error" : undefined} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="לדוגמה: מסעדת רעמן" style={inputStyle} />
       </Field>
 
       <div style={{ display: "flex", gap: SPACE.sm }}>
@@ -459,7 +479,7 @@ function AddExpenseForm() {
       </div>
 
       <Field label="הערות (אופציונלי)">
-        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} style={textareaStyle} />
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} style={textareaStyle} />
       </Field>
 
       <Field label="צרף קבלה">

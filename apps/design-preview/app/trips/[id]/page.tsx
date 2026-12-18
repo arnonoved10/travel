@@ -12,6 +12,7 @@ import { addDaysISO, diffDaysISO, shiftTripContent, countOutOfRange } from "../.
 import { DateRangePicker } from "../../date-range-picker";
 import { useWalletStore } from "../../wallet-store";
 import { formatMoney, today } from "../../wallet-data";
+import { myShareOf } from "../../split-logic";
 import { shareOrCopy, buildTripShareText, type ShareOutcome } from "../../share-link";
 import { ShareFeedback } from "../../share-feedback";
 import { ShareTripLinkSheet } from "../../cloud-sync/share-trip-sheet";
@@ -150,7 +151,8 @@ export default function TripOverviewScreen() {
           badge={
             canEditRoute && store.hydrated && store.budget != null
               ? (() => {
-                  const spentILS = store.expenses.reduce((sum, e) => sum + (store.convertAmount(e.amount, e.currency, "ILS") ?? 0), 0);
+                  // "החלק שלי" — אותה הגדרה כמו בדוחות ובתקציב (ר' split-logic.ts).
+                  const spentILS = store.expenses.reduce((sum, e) => sum + (store.convertAmount(myShareOf(e), e.currency, "ILS") ?? 0), 0);
                   const budgetILS = store.convertAmount(store.budget.amount, store.budget.currency, "ILS");
                   return budgetILS != null ? <Money text={`${formatMoney(spentILS, "ILS")} / ${formatMoney(budgetILS, "ILS")}`} /> : undefined;
                 })()

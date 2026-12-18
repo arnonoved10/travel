@@ -22,3 +22,6 @@ coverage/
 # Playwright
 test-results/
 playwright-report/
+
+# דוח אבטחה — נשמר מקומית בלבד (המאגר ציבורי)
+apps/design-preview/docs/review-2026-12/security.md

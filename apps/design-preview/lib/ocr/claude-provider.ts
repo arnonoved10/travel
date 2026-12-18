@@ -1,3 +1,4 @@
+import "server-only";
 import type { OcrExtractionResult, OcrProvider } from "./types";
 import { getAnthropicApiKey } from "./config";
 
@@ -60,8 +61,11 @@ export class ClaudeOcrProvider implements OcrProvider {
     });
 
     if (!response.ok) {
+      // הפרטים (מצב חשבון, מכסה, הרשאות) נשארים בלוג השרת בלבד — לא אצל המשתמש.
+      // גוף השגיאה של ה-API לא מכיל את תוכן הקבלה.
       const body = await response.text().catch(() => "");
-      return { ok: false, error: `Claude API החזיר שגיאה (${response.status}): ${body.slice(0, 300)}`, fields: [] };
+      console.error(`[ocr] Claude API error ${response.status}: ${body.slice(0, 300)}`);
+      return { ok: false, error: "זיהוי הקבלה לא זמין כרגע. נסו שוב מאוחר יותר או הזינו את הפרטים ידנית.", fields: [] };
     }
 
     const data = (await response.json()) as ClaudeMessageResponse;

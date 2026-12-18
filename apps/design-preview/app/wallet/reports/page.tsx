@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ScreenShell, ScreenHeader, Card, Money, PrimaryButton, EditIcon, TrashIcon, inputStyle, COLOR, SPACE } from "../../design-system";
-import { formatMoney, categoryColor, hotelNightsFromBookings, type Category, parseAmountInput } from "../../wallet-data";
+import { formatMoney, categoryColor, hotelNightsFromBookings, type Category, parseAmountInput, amountInputError, amountToInput } from "../../wallet-data";
 import { loadBookings, type Booking } from "../../bookings-data";
 import { CurrencyPickerButton } from "../../pickers";
 import { useWalletStore } from "../../wallet-store";
@@ -177,7 +177,7 @@ function BudgetCard({ store, totalSpent }: { store: ReturnType<typeof useWalletS
   useEffect(() => {
     if (editing || store.budget == null) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the form from the stored budget when entering edit mode or after it changes
-      setAmount(store.budget ? String(store.budget.amount) : "");
+      setAmount(store.budget ? amountToInput(store.budget.amount) : "");
       setCurrency(store.budget?.currency ?? store.baseCurrency);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on entering edit mode / budget change; re-running on baseCurrency would overwrite the user's in-progress currency choice
@@ -188,8 +188,10 @@ function BudgetCard({ store, totalSpent }: { store: ReturnType<typeof useWalletS
   const remaining = budgetInILS != null ? Math.max(0, budgetInILS - totalSpent) : null;
 
   function save() {
+    if (!amount.trim()) return setError("יש להזין סכום תקציב גדול מ-0");
+    const amountError = amountInputError(amount);
+    if (amountError) return setError(amountError);
     const n = parseAmountInput(amount);
-    if (!amount.trim() || !Number.isFinite(n) || n <= 0) return setError("יש להזין סכום תקציב גדול מ-0");
     if (!currency) return setError("יש לבחור מטבע לתקציב");
     setError(null);
     store.setBudget({ amount: n, currency });

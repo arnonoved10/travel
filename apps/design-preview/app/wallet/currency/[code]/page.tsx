@@ -54,7 +54,7 @@ export default function CurrencyDetailsScreen() {
           <div style={{ display: "flex", flexDirection: "column", gap: SPACE.xs }}>
             {recent.map((item) => (
               <div key={item.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 4px" }}>
-                <span style={{ fontSize: "12.5px", color: COLOR.textPrimary }}>{item.label}</span>
+                <span style={{ fontSize: "12.5px", color: COLOR.textPrimary, minWidth: 0, overflowWrap: "anywhere" }}>{item.label}</span>
                 <div style={{ display: "flex", alignItems: "center", gap: SPACE.sm }}>
                   <span style={{ fontSize: "13px", fontWeight: 700, color: item.amount >= 0 ? COLOR.success : COLOR.danger }}>
                     <Money text={`${item.amount >= 0 ? "+" : ""}${formatMoney(item.amount, code)}`} />

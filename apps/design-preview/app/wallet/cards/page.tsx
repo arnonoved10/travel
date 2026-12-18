@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ScreenShell, ScreenHeader, Card, Badge, PrimaryButton, EditIcon, TrashIcon, COLOR, SPACE } from "../../design-system";
 import { type CreditCardInfo, parseAmountInput } from "../../wallet-data";
 import { useWalletStore } from "../../wallet-store";
+import { ToastBar } from "../../toast-bar";
 
 const CARD_COLORS = ["#7C3AED", "#4f8fe0", "#34D399", "#EF4444"];
 
@@ -86,6 +87,7 @@ function CreditCardsScreenInner() {
   return (
     <ScreenShell>
       <ScreenHeader title="כרטיסי אשראי" />
+      <ToastBar toast={store.toast} />
       <PrimaryButton onClick={() => (formOpen ? setFormOpen(false) : openAddForm())}>{formOpen ? "ביטול" : "+ הוסף כרטיס"}</PrimaryButton>
 
       {formOpen ? (

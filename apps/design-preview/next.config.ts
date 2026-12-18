@@ -5,6 +5,8 @@ import type { NextConfig } from "next";
 // עצמאית לגמרי, לא צריך outputFileTracingRoot שמצביע מחוץ לתיקייה.
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // בלי כותרת X-Powered-By: Next.js — לא מפרסמים את הטכנולוגיה (ר' security.md, I2).
+  poweredByHeader: false,
   serverExternalPackages: ["tesseract.js"],
   supportsImmutableAssets: false,
   // בדיקת הטיפוסים פעילה ב-build: שגיאת TypeScript עוצרת את הפריסה במקום

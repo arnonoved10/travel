@@ -12,6 +12,8 @@ export function ToastBar({ toast }: { toast: ToastState | null }) {
   if (!toast) return null;
   return (
     <div
+      role="status"
+      aria-live="polite"
       style={{
         position: "fixed",
         insetInlineStart: SPACE.lg,
