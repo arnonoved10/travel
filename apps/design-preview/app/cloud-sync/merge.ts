@@ -144,11 +144,65 @@ export function hashValue(value: unknown): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
-/** id → hash לכל רשומה, או null כשהערך אינו מערך-רשומות. */
+/** מפריד בין שם-הקבוצה (למשל תאריך) למזהה הרשומה במזהה מורכב. */
+const GROUP_SEP = "\u001f";
+
+/**
+ * אובייקט שכל ערכיו מערכי-רשומות — למשל תוכנית יומית: { "2026-12-17": [פעילויות] }.
+ * ממוזג רשומה-רשומה בתוך כל קבוצה, כמו מערך-רשומות רגיל.
+ */
+export function isRecordArrayMap(v: unknown): v is Record<string, Record<string, unknown>[]> {
+  if (!isPlainObject(v)) return false;
+  const values = Object.values(v);
+  return values.length > 0 && values.every(isRecordArray);
+}
+
+/**
+ * id → hash לכל רשומה, או null כשהערך אינו מערך-רשומות / מפת מערכי-רשומות.
+ * במפה המזהה הוא `${קבוצה}${GROUP_SEP}${id}`.
+ */
 export function recordHashes(value: unknown): Record<string, string> | null {
-  if (!isRecordArray(value)) return null;
-  const out: Record<string, string> = {};
-  for (const rec of value) out[recordIdOf(rec)!] = hashValue(rec);
+  if (isRecordArray(value)) {
+    const out: Record<string, string> = {};
+    for (const rec of value) out[recordIdOf(rec)!] = hashValue(rec);
+    return out;
+  }
+  if (isRecordArrayMap(value)) {
+    const out: Record<string, string> = {};
+    for (const [group, recs] of Object.entries(value)) for (const rec of recs) out[`${group}${GROUP_SEP}${recordIdOf(rec)!}`] = hashValue(rec);
+    return out;
+  }
+  return null;
+}
+
+/** תת-בסיס של קבוצה אחת במפה (מזהים מורכבים → מזהים רגילים). */
+function groupBase(base: BaseEntry | undefined, group: string): BaseEntry | undefined {
+  if (!base) return undefined;
+  const prefix = group + GROUP_SEP;
+  const pick = (m?: Record<string, string>) => {
+    if (!m) return undefined;
+    const out: Record<string, string> = {};
+    for (const [k, h] of Object.entries(m)) if (k.startsWith(prefix)) out[k.slice(prefix.length)] = h;
+    return out;
+  };
+  return { h: pick(base.h), dh: pick(base.dh) };
+}
+
+/**
+ * מיזוג תלת-כיווני של מפת מערכי-רשומות: כל קבוצה (למשל יום בתוכנית) ממוזגת
+ * בנפרד ב-mergeRecordArrays. קבוצה שחסרה בצד אחד = מערך ריק באותו צד, כך
+ * שמחיקת יום שלם בצד אחד מוחקת רק את הרשומות שהיו בבסיס ולא נערכו בצד השני.
+ */
+export function mergeRecordArrayMaps(local: Readonly<Record<string, Record<string, unknown>[]>>, remote: Readonly<Record<string, Record<string, unknown>[]>>, ctx: RecordMergeContext): Record<string, Record<string, unknown>[]> {
+  const primary = ctx.preferLocal ? local : remote;
+  const secondary = ctx.preferLocal ? remote : local;
+  const groups = [...Object.keys(primary), ...Object.keys(secondary).filter((g) => !hasOwn(primary, g))];
+  const out: Record<string, Record<string, unknown>[]> = {};
+  for (const g of groups) {
+    const merged = mergeRecordArrays(local[g] ?? [], remote[g] ?? [], { base: groupBase(ctx.base, g), preferLocal: ctx.preferLocal });
+    // קבוצה שהתרוקנה נשמרת רק אם היא קיימת (ריקה) בשני הצדדים.
+    if (merged.length > 0 || (hasOwn(local, g) && hasOwn(remote, g))) out[g] = merged;
+  }
   return out;
 }
 
@@ -353,6 +407,12 @@ export function mergeEntries(local: ReadonlyMap<string, LocalEntry>, remote: rea
 
     if (!firstSync && !l.deleted && !r.deleted && isRecordArray(l.value) && isRecordArray(r.value)) {
       const merged = mergeRecordArrays(l.value, r.value, { base: bases[key], preferLocal });
+      pushAndApplyMerged(key, merged, l, r);
+      continue;
+    }
+
+    if (!firstSync && !l.deleted && !r.deleted && isRecordArrayMap(l.value) && isRecordArrayMap(r.value)) {
+      const merged = mergeRecordArrayMaps(l.value, r.value, { base: bases[key], preferLocal });
       pushAndApplyMerged(key, merged, l, r);
       continue;
     }

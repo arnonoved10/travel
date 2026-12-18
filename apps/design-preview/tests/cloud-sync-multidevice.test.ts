@@ -263,3 +263,59 @@ describe("balances are matched by currency code", () => {
     expect(r.toApplyLocal[0]!.value).toEqual([{ code: "USD", balance: 500 }, { code: "THB", balance: 1 }]);
   });
 });
+
+describe("scenario: daily plan (object of per-day activity arrays)", () => {
+  const ACTS = tripScopedKey("design-preview-trip-activities-v1", "trip-a");
+  type Plan = Record<string, { id: string }[]>;
+  const dayIds = (v: unknown) => Object.fromEntries(Object.entries(v as Plan).map(([d, a]) => [d, a.map((x) => x.id).sort()]));
+
+  async function twoSyncedDevices(initial: Plan) {
+    const cloud = new FakeCloud();
+    const A = newDevice();
+    const B = newDevice();
+    on(A, () => at(1000, () => saveJSON(ACTS, initial)));
+    await sync(A, cloud, 1100);
+    await sync(B, cloud, 1200);
+    return { cloud, A, B };
+  }
+
+  it("two devices add activities to the same day → both kept", async () => {
+    const { cloud, A, B } = await twoSyncedDevices({ d1: [{ id: "a0" }] });
+    on(B, () => at(2000, () => saveJSON(ACTS, { d1: [{ id: "a0" }, { id: "a-b" }] })));
+    await sync(B, cloud, 2100);
+    on(A, () => at(3000, () => saveJSON(ACTS, { d1: [{ id: "a0" }, { id: "a-a" }] }))); // A לא משך
+    await sync(A, cloud, 3100);
+    await sync(B, cloud, 3200);
+    for (const d of [A, B]) expect(dayIds(read(d, ACTS))).toEqual({ d1: ["a-a", "a-b", "a0"] });
+  });
+
+  it("activities added on different days (including a new day) → all kept", async () => {
+    const { cloud, A, B } = await twoSyncedDevices({ d1: [{ id: "a0" }] });
+    on(B, () => at(2000, () => saveJSON(ACTS, { d1: [{ id: "a0" }], d2: [{ id: "b2" }] })));
+    await sync(B, cloud, 2100);
+    on(A, () => at(3000, () => saveJSON(ACTS, { d1: [{ id: "a0" }, { id: "a1" }] })));
+    await sync(A, cloud, 3100);
+    await sync(B, cloud, 3200);
+    for (const d of [A, B]) expect(dayIds(read(d, ACTS))).toEqual({ d1: ["a0", "a1"], d2: ["b2"] });
+  });
+
+  it("deleting an activity on one side while the other adds → delete applied, addition kept", async () => {
+    const { cloud, A, B } = await twoSyncedDevices({ d1: [{ id: "a0" }, { id: "a1" }] });
+    on(A, () => at(2000, () => saveJSON(ACTS, { d1: [{ id: "a1" }] })));
+    await sync(A, cloud, 2100);
+    on(B, () => at(3000, () => saveJSON(ACTS, { d1: [{ id: "a0" }, { id: "a1" }, { id: "a2" }] })));
+    await sync(B, cloud, 3100);
+    await sync(A, cloud, 3200);
+    for (const d of [A, B]) expect(dayIds(read(d, ACTS))).toEqual({ d1: ["a1", "a2"] });
+  });
+
+  it("moving an activity to another day on one side survives an unrelated addition on the other", async () => {
+    const { cloud, A, B } = await twoSyncedDevices({ d1: [{ id: "a0" }, { id: "a1" }] });
+    on(A, () => at(2000, () => saveJSON(ACTS, { d1: [{ id: "a1" }], d2: [{ id: "a0" }] })));
+    await sync(A, cloud, 2100);
+    on(B, () => at(3000, () => saveJSON(ACTS, { d1: [{ id: "a0" }, { id: "a1" }, { id: "b9" }] })));
+    await sync(B, cloud, 3100);
+    await sync(A, cloud, 3200);
+    for (const d of [A, B]) expect(dayIds(read(d, ACTS))).toEqual({ d1: ["a1", "b9"], d2: ["a0"] });
+  });
+});

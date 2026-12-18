@@ -1,5 +1,5 @@
 import { isSyncableKey, SYNC_BASE_KEY, SYNC_META_KEY } from "./keys";
-import { recordHashes, recordIdOf, type BaseEntry, type BaseMap } from "./merge";
+import { recordHashes, type BaseEntry, type BaseMap } from "./merge";
 
 /**
  * זמני-שינוי מקומיים לכל מפתח מסונכרן — הבסיס למיזוג (merge.ts).
@@ -96,7 +96,7 @@ export function writeSyncBase(base: BaseMap, store: Storage | null = storage()):
 function recordDefaultRecords(key: string, value: unknown, prevValue: unknown, store: Storage) {
   const hashes = recordHashes(value);
   if (!hashes) return;
-  const prevIds = new Set(Array.isArray(prevValue) ? prevValue.map(recordIdOf).filter((x): x is string => x !== null) : []);
+  const prevIds = new Set(Object.keys(recordHashes(prevValue) ?? {}));
   const base = readSyncBase(store);
   const entry: BaseEntry = { ...base[key] };
   const dh = { ...entry.dh };
