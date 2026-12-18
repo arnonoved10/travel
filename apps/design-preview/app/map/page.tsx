@@ -256,6 +256,18 @@ export default function MapPreviewScreen() {
 
   const [scopedTripId] = useState(() => currentScopeTripId());
 
+  function requestUserLocation(fitAfter: boolean) {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserLocation({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+        if (fitAfter) setFitSignal((v) => v + 1);
+      },
+      () => {},
+      { timeout: 10000 },
+    );
+  }
+
   function reload() {
     setStops(loadStops(scopedTripId));
     setActivities(loadActivities(scopedTripId));
@@ -269,12 +281,15 @@ export default function MapPreviewScreen() {
     setTripId(activeTrip()?.id ?? null);
     reload();
     setChecked(true);
-    if (typeof navigator !== "undefined" && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => setUserLocation({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
-        () => {},
-        { timeout: 6000 },
-      );
+    // בלי חלון הרשאה בכניסה למסך: המיקום נלקח אוטומטית רק אם ההרשאה כבר ניתנה.
+    // אחרת הדפדפן שואל רק כשהמשתמש לוחץ על "המיקום שלי" — כלומר בהקשר ברור.
+    if (typeof navigator !== "undefined" && navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: "geolocation" })
+        .then((status) => {
+          if (status.state === "granted") requestUserLocation(false);
+        })
+        .catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -976,10 +991,10 @@ export default function MapPreviewScreen() {
           </button>
           <button
             type="button"
-            onClick={() => userLocation && setFitSignal((v) => v + 1)}
+            onClick={() => (userLocation ? setFitSignal((v) => v + 1) : requestUserLocation(true))}
             aria-label="המיקום שלי"
-            title={userLocation ? undefined : "מיקום לא זמין"}
-            style={{ width: "38px", height: "38px", borderRadius: "50%", background: COLOR.cardBg, border: `1px solid ${COLOR.cardBorder}`, color: userLocation ? "#fff" : COLOR.textMuted, display: "flex", alignItems: "center", justifyContent: "center", cursor: userLocation ? "pointer" : "default", fontSize: "15px" }}
+            title={userLocation ? undefined : "הצגת המיקום שלי במפה (הדפדפן יבקש הרשאה)"}
+            style={{ width: "38px", height: "38px", borderRadius: "50%", background: COLOR.cardBg, border: `1px solid ${COLOR.cardBorder}`, color: userLocation ? "#fff" : COLOR.textMuted, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", fontSize: "15px" }}
           >
             ◎
           </button>
