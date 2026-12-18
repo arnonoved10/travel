@@ -5,8 +5,8 @@ import { useEffect, useState } from "react";
 import { COLOR, SPACE, PrimaryButton, SecondaryButton, DangerButton, Ltr } from "../design-system";
 import { readTripSnapshot, type DemoTrip } from "../trips-data";
 import { shareOrCopy } from "../share-link";
-import { buildSharedTripSnapshot, createOrRefreshShareLink, loadShareLink, revokeShareLink, sharedTripUrl, type ShareLink } from "./share";
-import { createSupabaseShareClient, getCloudBrowserClient } from "./supabase-client";
+import { buildSharedTripSnapshot, createOrRefreshShareLink, loadShareLink, revokeShareLink, sharedTripUrl, type ShareClient, type ShareLink } from "./share";
+import { createSupabaseShareClient, getCloudBrowserClient, isCloudConfigured } from "./supabase-client";
 
 type View = { kind: "not-configured" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; link: ShareLink | null };
 
@@ -15,11 +15,21 @@ type View = { kind: "not-configured" } | { kind: "loading" } | { kind: "error"; 
  * לקריאה בלבד. בלי חיבור לענן — הודעה ברורה (לא כפתור מת).
  */
 export function ShareTripLinkSheet({ trip, onClose }: { trip: DemoTrip; onClose: () => void }) {
-  const [client] = useState(() => {
-    const sb = getCloudBrowserClient();
-    return sb ? createSupabaseShareClient(sb) : null;
-  });
-  const [view, setView] = useState<View>(() => (client ? { kind: "loading" } : { kind: "not-configured" }));
+  const [client, setClient] = useState<ShareClient | null>(null);
+  const [view, setView] = useState<View>(() => (isCloudConfigured() ? { kind: "loading" } : { kind: "not-configured" }));
+
+  // ספריית Supabase נטענת לפי דרישה — רק כשהחלון נפתח ויש חיבור לענן.
+  useEffect(() => {
+    let active = true;
+    void getCloudBrowserClient().then((sb) => {
+      if (!active) return;
+      if (sb) setClient(createSupabaseShareClient(sb));
+      else setView({ kind: "not-configured" });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 

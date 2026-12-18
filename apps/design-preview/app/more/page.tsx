@@ -689,7 +689,7 @@ export function SettingsSection({ onBack, showToast }: { onBack: () => void; sho
   // עם ענן: המחיקה חייבת להגיע גם לענן — כולל מפתחות שקיימים רק בענן ולא
   // במכשיר הזה (אחרת הם היו חוזרים בסנכרון הבא) — ולכל המכשירים המחוברים.
   async function resetWithCloud() {
-    const sb = getCloudBrowserClient();
+    const sb = await getCloudBrowserClient();
     const userId = sb ? await cloudUserId(sb).catch(() => null) : null;
     const syncedUser = readSyncDeviceState(localStorage).userId;
     if (!userId && syncedUser) {

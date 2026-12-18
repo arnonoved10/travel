@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { loadSupabaseBrowserClient } from "@/lib/supabase/client";
 import { readSupabasePublishableKey, readSupabaseUrl } from "@/lib/supabase/env";
 import type { CloudSyncClient } from "./engine";
 import type { RemoteRow } from "./merge";
@@ -16,13 +16,11 @@ export function isCloudConfigured(): boolean {
   return Boolean(readSupabaseUrl() && readSupabasePublishableKey());
 }
 
-let browserClient: SupabaseClient | null = null;
-/** לקוח הדפדפן, או null כשאין חיבור לענן. */
-export function getCloudBrowserClient(): SupabaseClient | null {
+/** לקוח הדפדפן (נטען לפי דרישה), או null כשאין חיבור לענן. */
+export async function getCloudBrowserClient(): Promise<SupabaseClient | null> {
   if (!isCloudConfigured()) return null;
   try {
-    browserClient ??= createSupabaseBrowserClient();
-    return browserClient;
+    return (await loadSupabaseBrowserClient()) as unknown as SupabaseClient;
   } catch (err) {
     console.error("getCloudBrowserClient failed:", err);
     return null;

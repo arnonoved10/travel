@@ -1,5 +1,6 @@
 "use client";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { useEffect } from "react";
 import { configureSyncEnv, setSyncStatus, startAutoSync } from "./engine";
 import { isSyncableKey, SHARE_REVOKE_QUEUE_KEY } from "./keys";
@@ -84,69 +85,81 @@ export function CloudSyncRunner(): null {
       setSyncStatus({ state: "not-configured" });
       return;
     }
-    const sb = getCloudBrowserClient();
-    if (!sb) return;
-
-    configureSyncEnv({
-      canApply: () => !isUserEditing(),
-      onApplied: (keys) => {
-        notifyApplied(keys);
-        scheduleReload();
-      },
-    });
-
-    // לשונית אחרת שינתה נתונים (סנכרון או עריכה) — אותה בעיית "נתונים ישנים בזיכרון".
-    const onStorage = (e: StorageEvent) => {
-      if (e.storageArea !== localStorage) return;
-      if (e.key !== null && !isSyncableKey(e.key)) return;
-      notifyApplied(e.key ? [e.key] : []);
-      scheduleReload();
-    };
-    window.addEventListener("storage", onStorage);
-
-    const shareClient = createSupabaseShareClient(sb);
-    let draining = false;
-    const drainRevokeQueue = async () => {
-      if (draining) return;
-      draining = true;
-      try {
-        for (const tripId of readRevokeQueue()) {
-          const r = await revokeTripShareLinks(shareClient, tripId);
-          if (!r.ok) break; // לא מחובר / אין רשת — ננסה בהתחברות הבאה
-          writeRevokeQueue(readRevokeQueue().filter((id) => id !== tripId));
-        }
-      } finally {
-        draining = false;
-      }
-    };
-    const onTripDeleted = (e: Event) => {
-      const tripId = (e as CustomEvent<{ tripId?: string }>).detail?.tripId;
-      if (!tripId) return;
-      const queue = readRevokeQueue();
-      if (!queue.includes(tripId)) writeRevokeQueue([...queue, tripId]);
-      void drainRevokeQueue();
-    };
-    window.addEventListener(TRIP_DELETED_EVENT, onTripDeleted);
-
-    const stopAutoSync = startAutoSync(createSupabaseSyncClient(sb), {
-      subscribeAuth: (cb) => {
-        const { data } = sb.auth.onAuthStateChange((_event, session) => {
-          // מחוץ ל-callback: קריאה ל-Supabase מתוך onAuthStateChange עלולה להיתקע.
-          const signedIn = Boolean(session?.user);
-          setTimeout(() => {
-            cb(signedIn);
-            if (signedIn) void drainRevokeQueue();
-          }, 0);
-        });
-        return () => data.subscription.unsubscribe();
-      },
+    // ספריית Supabase נטענת לפי דרישה, כדי שלא תכביד על הטעינה של כל מסך.
+    let cancelled = false;
+    let stop: (() => void) | undefined;
+    void getCloudBrowserClient().then((sb) => {
+      if (cancelled || !sb) return;
+      stop = startCloudSync(sb);
     });
     return () => {
-      stopAutoSync();
-      configureSyncEnv({});
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener(TRIP_DELETED_EVENT, onTripDeleted);
+      cancelled = true;
+      stop?.();
     };
   }, []);
   return null;
+}
+
+/** מפעיל את הסנכרון והאזנות האירועים; מחזיר פונקציית עצירה. */
+function startCloudSync(sb: SupabaseClient): () => void {
+  configureSyncEnv({
+    canApply: () => !isUserEditing(),
+    onApplied: (keys) => {
+      notifyApplied(keys);
+      scheduleReload();
+    },
+  });
+
+  // לשונית אחרת שינתה נתונים (סנכרון או עריכה) — אותה בעיית "נתונים ישנים בזיכרון".
+  const onStorage = (e: StorageEvent) => {
+    if (e.storageArea !== localStorage) return;
+    if (e.key !== null && !isSyncableKey(e.key)) return;
+    notifyApplied(e.key ? [e.key] : []);
+    scheduleReload();
+  };
+  window.addEventListener("storage", onStorage);
+
+  const shareClient = createSupabaseShareClient(sb);
+  let draining = false;
+  const drainRevokeQueue = async () => {
+    if (draining) return;
+    draining = true;
+    try {
+      for (const tripId of readRevokeQueue()) {
+        const r = await revokeTripShareLinks(shareClient, tripId);
+        if (!r.ok) break; // לא מחובר / אין רשת — ננסה בהתחברות הבאה
+        writeRevokeQueue(readRevokeQueue().filter((id) => id !== tripId));
+      }
+    } finally {
+      draining = false;
+    }
+  };
+  const onTripDeleted = (e: Event) => {
+    const tripId = (e as CustomEvent<{ tripId?: string }>).detail?.tripId;
+    if (!tripId) return;
+    const queue = readRevokeQueue();
+    if (!queue.includes(tripId)) writeRevokeQueue([...queue, tripId]);
+    void drainRevokeQueue();
+  };
+  window.addEventListener(TRIP_DELETED_EVENT, onTripDeleted);
+
+  const stopAutoSync = startAutoSync(createSupabaseSyncClient(sb), {
+    subscribeAuth: (cb) => {
+      const { data } = sb.auth.onAuthStateChange((_event, session) => {
+        // מחוץ ל-callback: קריאה ל-Supabase מתוך onAuthStateChange עלולה להיתקע.
+        const signedIn = Boolean(session?.user);
+        setTimeout(() => {
+          cb(signedIn);
+          if (signedIn) void drainRevokeQueue();
+        }, 0);
+      });
+      return () => data.subscription.unsubscribe();
+    },
+  });
+  return () => {
+    stopAutoSync();
+    configureSyncEnv({});
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(TRIP_DELETED_EVENT, onTripDeleted);
+  };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { loadSupabaseBrowserClient } from "@/lib/supabase/client";
 import { AIAssistant } from "./ai-assistant";
 
 /**
@@ -18,9 +18,8 @@ export function AIAssistantGate() {
     let isActive = true;
     let unsubscribe: (() => void) | undefined;
 
-    try {
-      const supabase = createSupabaseBrowserClient();
-
+    loadSupabaseBrowserClient().then((supabase) => {
+      if (!isActive) return;
       supabase.auth.getUser().then(({ data }) => {
         if (isActive) setIsSignedIn(Boolean(data.user));
       });
@@ -30,11 +29,10 @@ export function AIAssistantGate() {
         if (isActive) setIsSignedIn(Boolean(session?.user));
       });
       unsubscribe = () => data.subscription.unsubscribe();
-    } catch {
+    }).catch(() => {
       // משתני Supabase חסרים — אין דרך לדעת מי מחובר, ולכן לא מציגים.
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- sync fallback when the Supabase client can't be created (external auth system)
       if (isActive) setIsSignedIn(false);
-    }
+    });
 
     return () => {
       isActive = false;

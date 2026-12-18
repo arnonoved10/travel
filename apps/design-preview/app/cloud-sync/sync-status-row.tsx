@@ -47,7 +47,7 @@ export function CloudBackupRow({ showToast }: { showToast: (message: string) => 
   }, [status]);
 
   async function handleSync() {
-    const sb = getCloudBrowserClient();
+    const sb = await getCloudBrowserClient();
     if (!sb) {
       showToast(CLOUD_NOT_CONFIGURED_MESSAGE);
       return;

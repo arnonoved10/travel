@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { loadSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export type CurrentUser = { id: string; email: string; displayName: string };
 
@@ -28,9 +28,8 @@ export function useCurrentUser(): CurrentUser | null {
     let isActive = true;
     let unsubscribe: (() => void) | undefined;
 
-    try {
-      const supabase = createSupabaseBrowserClient();
-
+    loadSupabaseBrowserClient().then((supabase) => {
+      if (!isActive) return;
       supabase.auth.getUser().then(({ data }) => {
         if (!isActive) return;
         const email = data.user?.email;
@@ -45,10 +44,10 @@ export function useCurrentUser(): CurrentUser | null {
         setUser(email && id ? { id, email, displayName: toDisplayName(email, session?.user?.user_metadata?.full_name) } : null);
       });
       unsubscribe = () => data.subscription.unsubscribe();
-    } catch {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- sync fallback when the Supabase client can't be created (external auth system)
+    }).catch(() => {
+      // משתני Supabase חסרים — אין דרך לדעת מי מחובר.
       if (isActive) setUser(null);
-    }
+    });
 
     return () => {
       isActive = false;
@@ -81,7 +80,7 @@ async function clearOfflinePageCache(): Promise<void> {
  */
 export async function signOutCurrentUser(): Promise<string | null> {
   try {
-    const { error } = await createSupabaseBrowserClient().auth.signOut();
+    const { error } = await (await loadSupabaseBrowserClient()).auth.signOut();
     if (!error) await clearOfflinePageCache();
     return error ? error.message : null;
   } catch (error) {
