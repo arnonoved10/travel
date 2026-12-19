@@ -1503,14 +1503,14 @@ function RecommendationsList({
         <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#fff" }}>אין תוצאות תואמות לסינון הנוכחי</div>
         <div style={{ fontSize: "10.5px", color: COLOR.textSecondary }}>אפשר לנסות אחת מהפעולות האמיתיות הבאות:</div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", justifyContent: "center" }}>
-          <button type="button" disabled={widenSearch} onClick={onWiden} style={filterChipStyle(widenSearch, COLOR.purple)}>
-            {widenSearch ? "✓ " : ""}הגדל אזור חיפוש
+          <button type="button" disabled={widenSearch} aria-pressed={widenSearch} onClick={onWiden} style={filterChipStyle(widenSearch, COLOR.purple)}>
+            {widenSearch ? <span aria-hidden>✓ </span> : null}הגדל אזור חיפוש
           </button>
           <button type="button" onClick={onChangeCategory} style={filterChipStyle(false, COLOR.turquoise)}>
             שנה קטגוריה
           </button>
-          <button type="button" disabled={useRouteCenter} onClick={onUseRouteCenter} style={filterChipStyle(useRouteCenter, COLOR.turquoise)}>
-            {useRouteCenter ? "✓ " : ""}הצג מקומות קרובים למסלול
+          <button type="button" disabled={useRouteCenter} aria-pressed={useRouteCenter} onClick={onUseRouteCenter} style={filterChipStyle(useRouteCenter, COLOR.turquoise)}>
+            {useRouteCenter ? <span aria-hidden>✓ </span> : null}הצג מקומות קרובים למסלול
           </button>
           <button type="button" onClick={onRetry} style={filterChipStyle(false, COLOR.warning)}>
             נסה שוב

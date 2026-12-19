@@ -20,6 +20,7 @@ import { isPaidByMe, isSharedExpense, myShareOf } from "../split-logic";
 import { TripSwitcherPill } from "../trip-switcher";
 import { useStoredImage } from "../use-stored-image";
 import { FlagIcon } from "../country-currency-data";
+import { pressable } from "../design-system";
 import { CountryPickerSheet, CurrencyPickerButton, AddCurrencySheet } from "../pickers";
 import { Field, Sheet, ActionRow, PillSelect, DotsIcon, CameraIcon, inputStyle, ToastView } from "../ui-kit";
 import {
@@ -339,7 +340,7 @@ export default function WalletPreviewScreen() {
           {/* מטבעות נוספים — כרטיסי-מיני קומפקטיים */}
           <div>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
-              <span style={{ fontSize: "12.5px", fontWeight: 800, color: COLOR.textSecondary }}>מטבעות נוספים</span>
+              <h2 style={{ margin: 0, fontSize: "12.5px", fontWeight: 800, color: COLOR.textSecondary }}>מטבעות נוספים</h2>
               <button type="button" onClick={() => openDialog({ type: "addCurrency" })} style={{ padding: "4px 10px", borderRadius: "999px", background: "rgba(138,90,223,0.18)", border: `1px solid ${COLOR.purple}55`, color: "#c9b3ff", fontSize: "10.5px", fontWeight: 700, cursor: "pointer" }}>
                 + הוספת מטבע
               </button>
@@ -391,7 +392,7 @@ export default function WalletPreviewScreen() {
               במסך הפרטים שלו */}
           <div>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
-              <span style={{ fontSize: "12.5px", fontWeight: 800, color: COLOR.textSecondary }}>כרטיסי אשראי</span>
+              <h2 style={{ margin: 0, fontSize: "12.5px", fontWeight: 800, color: COLOR.textSecondary }}>כרטיסי אשראי</h2>
               <button type="button" onClick={() => openDialog({ type: "addCard" })} style={{ padding: "4px 10px", borderRadius: "999px", background: "rgba(138,90,223,0.18)", border: `1px solid ${COLOR.purple}55`, color: "#c9b3ff", fontSize: "10.5px", fontWeight: 700, cursor: "pointer" }}>
                 + הוספת כרטיס
               </button>
@@ -455,7 +456,7 @@ export default function WalletPreviewScreen() {
           {/* סיכום יומי קומפקטי */}
           <Card>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
-              <span style={{ fontSize: "13px", fontWeight: 800, color: "#fff" }}>סיכום יומי</span>
+              <h2 style={{ margin: 0, fontSize: "13px", fontWeight: 800, color: "#fff" }}>סיכום יומי</h2>
               <select aria-label="מטבע בסיס להשוואה" value={baseCurrency} onChange={(e) => setBaseCurrency(e.target.value)} style={{ padding: "4px 6px", borderRadius: "8px", background: "#0e1930", border: `1px solid ${COLOR.cardBorder}`, color: "#fff", fontSize: "10.5px" }}>
                 {CURRENCY_CATALOG.map((c) => (
                   <option key={c.code} value={c.code}>
@@ -503,7 +504,7 @@ export default function WalletPreviewScreen() {
                     רק מוצגות לצד המטבע שממנו הן יצאו). */}
                 {currencyRows.length > 0 ? (
                   <div style={{ marginBottom: "10px" }}>
-                    <div style={{ fontSize: "11.5px", fontWeight: 800, color: "#fff", marginBottom: "8px" }}>פילוח לפי מטבע</div>
+                    <h2 style={{ margin: 0, fontSize: "11.5px", fontWeight: 800, color: "#fff", marginBottom: "8px" }}>פילוח לפי מטבע</h2>
                     <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                       <div style={{ flexShrink: 0 }}>
                         <DonutChart segments={currencyRows.map((r) => ({ color: r.color, value: r.ilsValue }))} size={72} strokeWidth={13} />
@@ -543,7 +544,7 @@ export default function WalletPreviewScreen() {
           {/* התחלת פעילות אחרונה */}
           <div>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
-              <span style={{ fontSize: "12.5px", fontWeight: 800, color: COLOR.textSecondary }}>פעילות אחרונה</span>
+              <h2 style={{ margin: 0, fontSize: "12.5px", fontWeight: 800, color: COLOR.textSecondary }}>פעילות אחרונה</h2>
               <button type="button" onClick={() => setTab("activity")} style={{ background: "none", border: "none", color: COLOR.purpleText, fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>
                 לכל ההוצאות ←
               </button>
@@ -567,7 +568,7 @@ export default function WalletPreviewScreen() {
       {tab === "activity" ? (
         <>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <span style={{ fontSize: "14px", fontWeight: 800, color: "#fff" }}>הוצאות</span>
+            <h2 style={{ margin: 0, fontSize: "14px", fontWeight: 800, color: "#fff" }}>הוצאות</h2>
             <button type="button" onClick={() => router.push("/wallet/expense/new")} style={{ display: "flex", alignItems: "center", gap: "6px", padding: "7px 13px", borderRadius: "999px", background: "rgba(138,90,223,0.18)", border: `1px solid ${COLOR.purple}55`, color: "#c9b3ff", fontSize: "12px", fontWeight: 700, cursor: "pointer" }}>
               + הוספת הוצאה
             </button>
@@ -632,7 +633,7 @@ export default function WalletPreviewScreen() {
       {tab === "cards" ? (
         <>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <span style={{ fontSize: "14px", fontWeight: 800, color: "#fff" }}>כרטיסי אשראי</span>
+            <h2 style={{ margin: 0, fontSize: "14px", fontWeight: 800, color: "#fff" }}>כרטיסי אשראי</h2>
             <button type="button" onClick={() => openDialog({ type: "addCard" })} style={{ padding: "6px 12px", borderRadius: "999px", background: "rgba(138,90,223,0.18)", border: `1px solid ${COLOR.purple}55`, color: "#c9b3ff", fontSize: "11.5px", fontWeight: 700, cursor: "pointer" }}>
               + הוספת כרטיס
             </button>
@@ -646,7 +647,7 @@ export default function WalletPreviewScreen() {
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
               {cards.map((c) => (
                 <Card key={c.id} style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                  <div onClick={() => router.push(`/wallet/cards/${c.id}`)} style={{ display: "flex", alignItems: "center", gap: "10px", flex: 1, minWidth: 0, cursor: "pointer" }}>
+                  <div {...pressable(() => router.push(`/wallet/cards/${c.id}`))} style={{ display: "flex", alignItems: "center", gap: "10px", flex: 1, minWidth: 0, cursor: "pointer" }}>
                     <span aria-hidden style={{ width: "40px", height: "26px", borderRadius: "5px", background: c.color, flexShrink: 0 }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: "13.5px", fontWeight: 700, color: "#fff", display: "flex", alignItems: "center", gap: "6px" }}>
@@ -867,7 +868,7 @@ function AllHistoryList({ expenses, additions, conversions, deposits }: { expens
 
   return (
     <>
-      <span style={{ fontSize: "14px", fontWeight: 800, color: "#fff" }}>היסטוריה — כל הפעולות</span>
+      <h2 style={{ margin: 0, fontSize: "14px", fontWeight: 800, color: "#fff" }}>היסטוריה — כל הפעולות</h2>
       {rows.length === 0 ? (
         <div style={{ fontSize: "12.5px", color: COLOR.textSecondary, padding: "6px 2px" }}>אין עדיין פעולות</div>
       ) : (
@@ -919,7 +920,7 @@ function ExchangeRatesSection({ rates, localCurrency }: { rates: { status: "load
   return (
     <Card>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "10px" }}>
-        <span style={{ fontWeight: 800, fontSize: "14px" }}>שערי מטבעות</span>
+        <h2 style={{ margin: 0, fontWeight: 800, fontSize: "14px" }}>שערי מטבעות</h2>
         {rates.status === "success" ? (
           <span style={{ fontSize: "9.5px", fontWeight: 700, color: COLOR.success, background: "rgba(67,214,170,0.14)", border: `1px solid ${COLOR.success}40`, borderRadius: "999px", padding: "2px 7px" }}>שער חי</span>
         ) : rates.status === "loading" ? (

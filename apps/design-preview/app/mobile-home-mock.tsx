@@ -2367,7 +2367,7 @@ export function MobileHomeMock() {
         {activeTripInfo && hotelNights.length > 0 ? (
           <Card style={{ background: "linear-gradient(160deg, rgba(79,143,224,0.07), rgba(138,90,223,0.05))" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" }}>
-              <span style={{ fontWeight: 800, fontSize: "14px" }}>מלונות</span>
+              <h2 style={{ margin: 0, fontWeight: 800, fontSize: "14px" }}>מלונות</h2>
               <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                 <span style={{ fontSize: "11px", fontWeight: 700, color: hotelNightsCoveredCount === hotelNights.length ? nightColors.hotel : COLOR.warning }}>
                   {hotelNightsCoveredCount} מתוך {hotelNights.length} ימים עם מלון
@@ -2560,7 +2560,7 @@ export function MobileHomeMock() {
               השווה — באג אמיתי שדווח ("עדיין לא שווים ברוחב") גם אחרי
               ששני הכרטיסים כבר בעמודות 1fr/1fr זהות. */}
           <Card style={{ padding: "10px", minWidth: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: "14px", marginBottom: "8px" }}>ארנק</div>
+            <h2 style={{ margin: 0, fontWeight: 800, fontSize: "14px", marginBottom: "8px" }}>ארנק</h2>
             <WalletCurrencyStack walletStore={walletStore} />
           </Card>
 
@@ -2578,7 +2578,7 @@ export function MobileHomeMock() {
               </svg>
             </button>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
-              <span style={{ fontWeight: 800, fontSize: "14px" }}>שערי מטבעות</span>
+              <h2 style={{ margin: 0, fontWeight: 800, fontSize: "14px" }}>שערי מטבעות</h2>
               {currency.status === "success" ? (
                 <span style={{ fontSize: "9.5px", fontWeight: 700, color: COLOR.success, background: "rgba(67,214,170,0.14)", border: `1px solid ${COLOR.success}40`, borderRadius: "999px", padding: "2px 7px" }}>שער חי</span>
               ) : currency.status === "loading" ? (
@@ -2765,7 +2765,7 @@ export function MobileHomeMock() {
               >
                 <Card style={{ background: tone.bg, border: `1px solid ${tone.fg}55` }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
-                    <span style={{ fontWeight: 800, fontSize: "14px", color: "#fff" }}>האירוע הקרוב</span>
+                    <h2 style={{ margin: 0, fontWeight: 800, fontSize: "14px", color: "#fff" }}>האירוע הקרוב</h2>
                     <span style={{ fontSize: "10.5px", fontWeight: 800, color: tone.fg, background: "rgba(0,0,0,0.25)", padding: "3px 9px", borderRadius: "999px" }}>{tone.label}</span>
                   </div>
                   <div style={{ fontSize: "15px", fontWeight: 800, color: "#fff", marginBottom: "2px" }}>{nearestTimerEvent.label}</div>
@@ -2783,7 +2783,7 @@ export function MobileHomeMock() {
             קטגוריות + טווח-זמן (כל הטיול/שבוע/היום). אותו מיפוי-צבעים כמו
             "דוחות ותקציב" לעקביות מלאה באפליקציה. */}
         <Card>
-          <div style={{ fontWeight: 800, fontSize: "14px", marginBottom: "10px" }}>פילוח הוצאות</div>
+          <h2 style={{ margin: 0, fontWeight: 800, fontSize: "14px", marginBottom: "10px" }}>פילוח הוצאות</h2>
 
           <div style={{ display: "flex", gap: "6px", marginBottom: "10px" }}>
             {(

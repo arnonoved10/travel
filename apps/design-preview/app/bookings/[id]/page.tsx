@@ -3,7 +3,7 @@
 import { useDialog } from "../../use-dialog";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ScreenShell, ScreenHeader, Card, Badge, DangerButton, PrimaryButton, SecondaryButton, Field, Money, CheckIcon, PillTabs, COLOR, SPACE, inputStyle } from "../../design-system";
+import { ScreenShell, ScreenHeader, Card, Badge, DangerButton, PrimaryButton, SecondaryButton, Field, Money, CheckIcon, PillTabs, COLOR, SPACE, inputStyle, pressable } from "../../design-system";
 import {
   findBooking,
   updateBooking,
@@ -158,7 +158,7 @@ export default function BookingDetailsScreen() {
 
       {canHaveDeposit && booking.status !== "cancelled" ? (
         <div>
-          <div style={{ fontSize: "13.5px", fontWeight: 700, color: COLOR.textPrimary, marginBottom: SPACE.sm }}>פיקדון</div>
+          <h2 style={{ margin: 0, fontSize: "13.5px", fontWeight: 700, color: COLOR.textPrimary, marginBottom: SPACE.sm }}>פיקדון</h2>
           {linkedDeposits.length === 0 ? (
             <SecondaryButton
               onClick={() =>
@@ -171,7 +171,7 @@ export default function BookingDetailsScreen() {
             <div style={{ display: "flex", flexDirection: "column", gap: SPACE.xs }}>
               {linkedDeposits.map((d) => (
                 <Card key={d.id}>
-                  <div onClick={() => router.push(`/wallet/deposit/new?edit=${d.id}`)} style={{ cursor: "pointer" }}>
+                  <div {...pressable(() => router.push(`/wallet/deposit/new?edit=${d.id}`))} style={{ cursor: "pointer" }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                       <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary, minWidth: 0, overflowWrap: "anywhere" }}>{d.title}</span>
                       <span style={{ fontSize: "14px", fontWeight: 700, color: COLOR.textPrimary }}>

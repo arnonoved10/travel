@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { useFieldAssociation } from "./field-a11y";
 import { useSafeBack } from "./use-safe-back";
 
@@ -121,6 +121,22 @@ function markClickableCard(el: HTMLDivElement | null) {
   if (!el) return;
   if (el.querySelector(INTERACTIVE_INSIDE)) el.removeAttribute("role");
   else el.setAttribute("role", "button");
+}
+
+/** שורה לחיצה (div) נגישה במקלדת ולקורא-מסך בלי שינוי מראה: role=button, Tab, Enter/רווח. */
+export function pressable(onActivate: () => void) {
+  return {
+    onClick: onActivate,
+    role: "button" as const,
+    tabIndex: 0,
+    onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+      if (e.target !== e.currentTarget) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        onActivate();
+      }
+    },
+  };
 }
 
 export function Card({ children, style, onClick }: { children: ReactNode; style?: CSSProperties; onClick?: () => void }) {

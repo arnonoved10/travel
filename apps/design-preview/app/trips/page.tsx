@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ScreenShell, PageTitle, Card, Badge, PillTabs, COLOR, SPACE } from "../design-system";
+import { ScreenShell, PageTitle, Card, Badge, PillTabs, COLOR, SPACE, pressable } from "../design-system";
 import { LegacyBottomNav } from "../route/legacy-shared";
 import { FlagIcon } from "../country-currency-data";
 import { allTrips, setActiveTrip, disambiguatedTripName, tripColor, type DemoTrip, type TripStatus } from "../trips-data";
@@ -54,7 +54,7 @@ export default function TripsListScreen() {
         ) : (
           shown.map((trip) => (
             <Card key={trip.id} style={{ display: "flex", alignItems: "center", gap: SPACE.md }}>
-              <div onClick={() => router.push(`/trips/${trip.id}`)} style={{ display: "flex", alignItems: "center", gap: SPACE.md, flex: 1, minWidth: 0, cursor: "pointer" }}>
+              <div {...pressable(() => router.push(`/trips/${trip.id}`))} style={{ display: "flex", alignItems: "center", gap: SPACE.md, flex: 1, minWidth: 0, cursor: "pointer" }}>
                 <div style={{ position: "relative", flexShrink: 0 }}>
                   <FlagIcon countryCode={trip.countryCode} size={30} />
                   {trips.filter((t) => t.name === trip.name).length > 1 ? (
@@ -69,7 +69,7 @@ export default function TripsListScreen() {
                 </div>
               </div>
               {trip.status === "active" ? (
-                <Badge tone="success">✓ פעיל</Badge>
+                <Badge tone="success"><span aria-hidden>✓ </span>פעיל</Badge>
               ) : (
                 <button
                   type="button"

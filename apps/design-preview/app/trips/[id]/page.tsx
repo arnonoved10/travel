@@ -131,7 +131,7 @@ export default function TripOverviewScreen() {
       </div>
 
       <Card>
-        <div style={{ fontSize: "14px", fontWeight: 700, color: COLOR.textPrimary, marginBottom: SPACE.md }}>סיכום הטיול</div>
+        <h2 style={{ margin: 0, fontSize: "14px", fontWeight: 700, color: COLOR.textPrimary, marginBottom: SPACE.md }}>סיכום הטיול</h2>
         <SummaryRow
           label="יעדים"
           value={destinationNames.length > 0 ? destinationNames.join(", ") : trip.name}
@@ -164,7 +164,7 @@ export default function TripOverviewScreen() {
       </Card>
 
       <Card>
-        <div style={{ fontSize: "14px", fontWeight: 700, color: COLOR.textPrimary, marginBottom: SPACE.xs }}>כלים לטיול</div>
+        <h2 style={{ margin: 0, fontSize: "14px", fontWeight: 700, color: COLOR.textPrimary, marginBottom: SPACE.xs }}>כלים לטיול</h2>
         <SummaryRow label="דוח טיול להדפסה / PDF" value="" badge={<ChevronIcon />} onClick={() => router.push(`/trips/${trip.id}/report`)} />
         <SummaryRow label="מלווים וחלוקת הוצאות" value="" badge={<ChevronIcon />} onClick={() => router.push(`/trips/${trip.id}/companions`)} />
         <SummaryRow label="שכפול הטיול לתאריכים חדשים" value="" badge={<ChevronIcon />} onClick={() => setDuplicating(true)} />

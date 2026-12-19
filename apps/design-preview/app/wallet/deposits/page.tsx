@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { ScreenShell, ScreenHeader, Card, Badge, Money, PrimaryButton, COLOR, SPACE } from "../../design-system";
+import { ScreenShell, ScreenHeader, Card, Badge, Money, PrimaryButton, COLOR, SPACE, pressable } from "../../design-system";
 import { formatMoney, today, PAYMENT_METHOD_LABEL } from "../../wallet-data";
 import { useWalletStore } from "../../wallet-store";
 import { ToastBar } from "../../toast-bar";
@@ -28,7 +28,7 @@ export default function DepositsScreen() {
       <PrimaryButton onClick={() => router.push("/wallet/deposit/new")}>+ רישום פיקדון חדש</PrimaryButton>
 
       <div>
-        <div style={{ fontSize: "13.5px", fontWeight: 700, color: COLOR.textPrimary, marginBottom: SPACE.sm }}>פיקדונות פתוחים</div>
+        <h2 style={{ margin: 0, fontSize: "13.5px", fontWeight: 700, color: COLOR.textPrimary, marginBottom: SPACE.sm }}>פיקדונות פתוחים</h2>
         {pending.length === 0 ? (
           <Card style={{ textAlign: "center", color: COLOR.textSecondary, fontSize: "12.5px" }}>אין כרגע פיקדונות פתוחים</Card>
         ) : (
@@ -37,7 +37,7 @@ export default function DepositsScreen() {
               const isDue = d.expectedReturnDate && d.expectedReturnDate <= todayStr;
               return (
                 <Card key={d.id} style={{ borderColor: isDue ? COLOR.warning : undefined }}>
-                  <div onClick={() => router.push(`/wallet/deposit/new?edit=${d.id}`)} style={{ cursor: "pointer" }}>
+                  <div {...pressable(() => router.push(`/wallet/deposit/new?edit=${d.id}`))} style={{ cursor: "pointer" }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                       <span style={{ fontSize: "13.5px", fontWeight: 700, color: COLOR.textPrimary, minWidth: 0, overflowWrap: "anywhere" }}>{d.title}</span>
                       <span style={{ fontSize: "14px", fontWeight: 700, color: COLOR.textPrimary }}>
@@ -66,7 +66,7 @@ export default function DepositsScreen() {
 
       {returned.length > 0 ? (
         <div>
-          <div style={{ fontSize: "13.5px", fontWeight: 700, color: COLOR.textPrimary, marginBottom: SPACE.sm }}>פיקדונות שהוחזרו</div>
+          <h2 style={{ margin: 0, fontSize: "13.5px", fontWeight: 700, color: COLOR.textPrimary, marginBottom: SPACE.sm }}>פיקדונות שהוחזרו</h2>
           <div style={{ display: "flex", flexDirection: "column", gap: SPACE.sm }}>
             {returned.map((d) => (
               <Card key={d.id} onClick={() => router.push(`/wallet/deposit/new?edit=${d.id}`)} style={{ cursor: "pointer", opacity: 0.75 }}>

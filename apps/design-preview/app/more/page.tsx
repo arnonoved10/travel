@@ -3,7 +3,6 @@ import Link from "next/link";
 
 import { SYNC_META_KEY, SYNC_STATE_KEY } from "../cloud-sync/keys";
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Card, ScreenHeader, ScreenShell, BottomNav, COLOR } from "../shared";
 import { LegacyCard, LegacyScreenHeader, LegacyScreenShell, LegacyBottomNav, LEGACY_COLOR } from "../route/legacy-shared";
 import { reverseGeocodeCountryAction } from "../actions";
@@ -105,13 +104,12 @@ function LegacyChevronIcon() {
 }
 
 export default function MorePreviewScreen() {
-  const router = useRouter();
   return (
     <LegacyScreenShell>
       <LegacyScreenHeader title="עוד" subtitle="הגדרות, ניהול ותמיכה" />
       <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
         {LINKS.map((link) => (
-          <button key={link.href} type="button" onClick={() => router.push(link.href)} style={{ display: "block", width: "100%", textAlign: "start", background: "none", border: "none", padding: 0, cursor: "pointer" }}>
+          <Link key={link.href} href={link.href} style={{ display: "block", width: "100%", textAlign: "start", textDecoration: "none", cursor: "pointer" }}>
             <LegacyCard style={{ display: "flex", alignItems: "center", gap: "12px" }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: "14px", fontWeight: 700, color: "#fff" }}>{link.label}</div>
@@ -119,7 +117,7 @@ export default function MorePreviewScreen() {
               </div>
               <LegacyChevronIcon />
             </LegacyCard>
-          </button>
+          </Link>
         ))}
       </div>
       <LegacyBottomNav active="more" />

@@ -271,6 +271,10 @@ function SearchContent() {
           </button>
         ) : null}
       </form>
+      {/* הודעה קבועה לקורא-מסך על מספר התוצאות (אזור חי שתמיד קיים בדף) */}
+      <p role="status" className="sr-only">
+        {hasQuery && data ? (totalVisible === 0 ? "לא נמצאו תוצאות" : totalVisible === 1 ? "נמצאה תוצאה אחת" : `נמצאו ${totalVisible} תוצאות`) : ""}
+      </p>
 
       <div role="group" aria-label="סינון לפי קטגוריה" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: SPACE.sm }}>
         {CATEGORIES.map((c) => {
@@ -341,7 +345,7 @@ function SearchContent() {
           לא נמצאו תוצאות עבור &quot;{query.trim()}&quot;{category !== "all" ? ` בקטגוריה ${CATEGORIES.find((c) => c.key === category)?.label}` : ""}.
         </Card>
       ) : (
-        <div aria-live="polite" style={{ display: "flex", flexDirection: "column", gap: SPACE.lg }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: SPACE.lg }}>
           {visibleGroups.map((g) => {
             const groupResults = results.filter((r) => r.category === g.key);
             if (groupResults.length === 0) return null;

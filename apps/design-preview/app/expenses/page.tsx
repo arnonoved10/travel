@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LegacyCard as Card, LegacyScreenHeader as ScreenHeader, LegacyScreenShell as ScreenShell, LegacyBottomNav as BottomNav, LEGACY_COLOR as COLOR, LegacyPlusIcon } from "../route/legacy-shared";
 import { CameraIcon } from "../ui-kit";
+import { pressable } from "../design-system";
 import { TripSwitcherPill } from "../trip-switcher";
 import { useWalletStore } from "../wallet-store";
 import { formatMoney, categoryColor, type Category, type Expense } from "../wallet-data";
@@ -142,7 +143,7 @@ export default function ExpensesScreen() {
         ) : (
           filtered.map((e) => (
             <Card key={e.id} style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <div onClick={() => router.push(`/wallet/expense/new?edit=${e.id}`)} style={{ flex: 1, minWidth: 0, cursor: "pointer" }}>
+              <div {...pressable(() => router.push(`/wallet/expense/new?edit=${e.id}`))} style={{ flex: 1, minWidth: 0, cursor: "pointer" }}>
                 <div style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.title}</div>
                 <div style={{ fontSize: "11px", color: COLOR.textSecondary, marginTop: "2px" }}>
                   {e.date} · {e.category}

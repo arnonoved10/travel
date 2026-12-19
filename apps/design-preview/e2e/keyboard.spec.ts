@@ -55,3 +55,52 @@ test("רשימת המפה: בחירת פעילות במקלדת בלבד", async
   await page.keyboard.press("Enter");
   await expect(row).toHaveAttribute("aria-pressed", "true");
 });
+
+/** פתיחת טיול מרשימת הטיולים במקלדת בלבד (שורה לחיצה: Tab + Enter). */
+test("רשימת הטיולים: פתיחת טיול במקלדת", async ({ page }) => {
+  await seedTrip(page);
+  await page.goto("/trips");
+  await page.waitForLoadState("networkidle");
+  const row = page.locator("main [role=button]").first();
+  await row.focus();
+  await expect(row).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/trips\/[^/]+$/);
+});
+
+/** היסטוריית ההוצאות: בחירה מרובה במקלדת, ומצב הבחירה מוכרז (aria-pressed). */
+test("היסטוריית הוצאות: בחירה במקלדת עם מצב לחוץ", async ({ page }) => {
+  await seedTrip(page);
+  await page.goto("/wallet/history");
+  await page.waitForLoadState("networkidle");
+  const row = page.locator("main [role=button][aria-pressed]").first();
+  await expect(row).toHaveAttribute("aria-pressed", "false");
+  await row.focus();
+  await page.keyboard.press(" ");
+  await expect(row).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/סה"כ נבחר \(1\)/)).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(row).toHaveAttribute("aria-pressed", "false");
+});
+
+/** החיפוש מכריז על מספר התוצאות באזור סטטוס קבוע. */
+test("חיפוש: הודעת סטטוס על מספר התוצאות", async ({ page }) => {
+  await seedTrip(page);
+  await page.goto("/search");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("searchbox", { name: "חיפוש בתוכן שלך" }).fill("רומא");
+  await expect(page.locator("p[role=status]")).toHaveText(/נמצא|לא נמצאו/);
+  await page.getByRole("searchbox", { name: "חיפוש בתוכן שלך" }).fill("zzqqxx-אין-כזה");
+  await expect(page.locator("p[role=status]")).toHaveText("לא נמצאו תוצאות");
+});
+
+/** מסך "עוד": השורות הן קישורים אמיתיים. */
+test("מסך עוד: שורות הניווט הן קישורים", async ({ page }) => {
+  await seedTrip(page);
+  await page.goto("/more");
+  const link = page.getByRole("link", { name: /ניהול מטבעות/ });
+  await expect(link).toHaveAttribute("href", "/currencies");
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/currencies$/);
+});

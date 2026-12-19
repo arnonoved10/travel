@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ScreenShell, ScreenHeader, Card, Badge, PrimaryButton, EditIcon, TrashIcon, COLOR, SPACE } from "../../design-system";
+import { ScreenShell, ScreenHeader, Card, Badge, PrimaryButton, EditIcon, TrashIcon, COLOR, SPACE, pressable } from "../../design-system";
 import { type CreditCardInfo, parseAmountInput } from "../../wallet-data";
 import { useWalletStore } from "../../wallet-store";
 import { ToastBar } from "../../toast-bar";
@@ -125,7 +125,7 @@ function CreditCardsScreenInner() {
         ) : (
           store.cards.map((c) => (
             <Card key={c.id} style={{ display: "flex", alignItems: "center", gap: SPACE.md }}>
-              <div onClick={() => router.push(`/wallet/cards/${c.id}`)} style={{ display: "flex", alignItems: "center", gap: SPACE.md, flex: 1, minWidth: 0, cursor: "pointer" }}>
+              <div {...pressable(() => router.push(`/wallet/cards/${c.id}`))} style={{ display: "flex", alignItems: "center", gap: SPACE.md, flex: 1, minWidth: 0, cursor: "pointer" }}>
                 <div style={{ width: "36px", height: "24px", borderRadius: "5px", background: c.color, flexShrink: 0 }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary }}>

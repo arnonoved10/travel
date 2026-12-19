@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ScreenShell, ScreenHeader, PillTabs, Card, Money, DangerButton, TrashIcon, SearchIcon, COLOR, SPACE, inputStyle } from "../../design-system";
+import { ScreenShell, ScreenHeader, PillTabs, Card, Money, DangerButton, TrashIcon, SearchIcon, COLOR, SPACE, inputStyle, pressable } from "../../design-system";
 import { formatMoney, type Category } from "../../wallet-data";
 import { useWalletStore } from "../../wallet-store";
 import { ToastBar } from "../../toast-bar";
@@ -58,7 +58,9 @@ export default function ExpenseHistoryScreen() {
           <Card style={{ textAlign: "center", color: COLOR.textSecondary, fontSize: "12.5px" }}>אין הוצאות תואמות</Card>
         ) : (
           filtered.map((e) => (
-            <Card key={e.id} onClick={() => toggle(e.id)} style={{ display: "flex", alignItems: "center", gap: SPACE.md, border: `1px solid ${selected.has(e.id) ? COLOR.primary : COLOR.border}` }}>
+            <Card key={e.id} style={{ display: "flex", alignItems: "center", gap: SPACE.md, border: `1px solid ${selected.has(e.id) ? COLOR.primary : COLOR.border}` }}>
+              {/* בחירה מרובה: לחיצה/Enter/רווח מסמנים, ומצב הבחירה מוכרז לקורא-מסך */}
+              <div {...pressable(() => toggle(e.id))} aria-pressed={selected.has(e.id)} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: SPACE.md, cursor: "pointer" }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary, overflowWrap: "anywhere" }}>{e.title}</div>
                 <div style={{ fontSize: "11px", color: COLOR.textSecondary }}>
@@ -68,6 +70,7 @@ export default function ExpenseHistoryScreen() {
               <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.danger }}>
                 <Money text={`-${formatMoney(e.amount, e.currency)}`} />
               </span>
+              </div>
               <button
                 type="button"
                 onClick={(ev) => {
