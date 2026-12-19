@@ -4,7 +4,7 @@ import { useSafeBack } from "../use-safe-back";
 import Link from "next/link";
 import { useToast } from "../use-toast";
 import { ScreenShell, Card, COLOR, SPACE } from "../design-system";
-import { HelpSection, AboutSection } from "../more/page";
+import { HelpSection, AboutSection } from "../more/sections";
 import { ToastBar } from "../toast-bar";
 
 /** מסך "עזרה ואודות" (38) — HelpSection + AboutSection הקיימים, מוצגים

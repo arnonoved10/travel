@@ -2,7 +2,7 @@
 
 import { useSafeBack } from "../use-safe-back";
 import { ScreenShell } from "../design-system";
-import { CurrenciesSection } from "../more/page";
+import { CurrenciesSection } from "../more/sections";
 import { useWalletStore } from "../wallet-store";
 import { ToastBar } from "../toast-bar";
 

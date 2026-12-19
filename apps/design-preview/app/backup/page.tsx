@@ -4,7 +4,7 @@ import { useSafeBack } from "../use-safe-back";
 import { useState } from "react";
 import { useToast } from "../use-toast";
 import { ScreenShell } from "../design-system";
-import { BackupSection } from "../more/page";
+import { BackupSection } from "../more/sections";
 import { currentScopeTripId } from "../trips-data";
 import { ToastBar } from "../toast-bar";
 

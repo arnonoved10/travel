@@ -6,7 +6,7 @@ import { useToast } from "../use-toast";
 import { ScreenShell, Card, DangerButton, ChevronIcon, COLOR, SPACE } from "../design-system";
 import { LegacyBottomNav } from "../route/legacy-shared";
 import { signOutCurrentUser } from "../auth-session";
-import { ProfileSection } from "../more/page";
+import { ProfileSection } from "../more/sections";
 import { ToastBar } from "../toast-bar";
 
 const SETTINGS_LINKS = [

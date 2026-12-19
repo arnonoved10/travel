@@ -3,7 +3,7 @@
 import { useSafeBack } from "../use-safe-back";
 import { useToast } from "../use-toast";
 import { ScreenShell } from "../design-system";
-import { SettingsSection } from "../more/page";
+import { SettingsSection } from "../more/sections";
 import { ToastBar } from "../toast-bar";
 
 /** מסך הגדרות (חלק ממסכים 27/28) — עטיפה סביב SettingsSection הקיים
