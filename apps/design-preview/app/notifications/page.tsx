@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ScreenShell, PageTitle, BottomNav, Card, Badge, CloseIcon, COLOR, SPACE, RADIUS } from "../design-system";
+import { ScreenShell, PageTitle, Card, Badge, CloseIcon, COLOR, SPACE, RADIUS } from "../design-system";
+import { LegacyBottomNav } from "../route/legacy-shared";
 import { activeTrip } from "../trips-data";
 import { today } from "../wallet-data";
 import { buildReminders, loadDismissedReminders, saveDismissedReminders, type Reminder, type Tone } from "../reminders";
@@ -105,7 +106,7 @@ export default function NotificationsScreen() {
         </button>
       ) : null}
 
-      <BottomNav active="notifications" />
+      <LegacyBottomNav active="more" />
     </ScreenShell>
   );
 }

@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useToast } from "../use-toast";
-import { ScreenShell, BottomNav, Card, DangerButton, ChevronIcon, COLOR, SPACE } from "../design-system";
+import { ScreenShell, Card, DangerButton, ChevronIcon, COLOR, SPACE } from "../design-system";
+import { LegacyBottomNav } from "../route/legacy-shared";
 import { signOutCurrentUser } from "../auth-session";
 import { ProfileSection } from "../more/page";
 import { ToastBar } from "../toast-bar";
@@ -60,7 +61,7 @@ export default function ProfileScreen() {
       </DangerButton>
 
       <ToastBar toast={toast} />
-      <BottomNav active="profile" />
+      <LegacyBottomNav active="more" />
     </ScreenShell>
   );
 }

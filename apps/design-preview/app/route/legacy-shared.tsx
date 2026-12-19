@@ -205,8 +205,8 @@ export function LegacyScreenHeader({ title, subtitle, action }: { title: string;
 const LEGACY_NAV_ITEMS = [
   { href: "/", label: "בית", key: "home", icon: LegacyHomeIcon },
   { href: "/route", label: "מסלול", key: "route", icon: LegacyRouteIcon },
-  { href: "/planner", label: "יומן", key: "planner", icon: LegacyCalendarIcon },
   { href: "/map", label: "מפה", key: "map", icon: LegacyMapPinIcon },
+  { href: "/planner", label: "יומן", key: "planner", icon: LegacyCalendarIcon },
   { href: "/wallet", label: "ארנק", key: "wallet", icon: LegacyWalletIcon },
   { href: "/expenses", label: "הוצאות", key: "expenses", icon: LegacyExpenseIcon },
   { href: "/more", label: "עוד", key: "more", icon: LegacyMoreIcon },

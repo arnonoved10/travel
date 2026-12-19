@@ -2940,7 +2940,7 @@ export function MobileHomeMock() {
           { Icon: HouseNavIcon, label: "בית", active: true, href: "/" },
           { Icon: SuitcaseNavIcon, label: "מסלול", active: false, href: "/route" },
           { Icon: MapNavIcon, label: "מפה", active: false, href: "/map" },
-          { Icon: JournalNavIcon, label: "יומן", active: false, href: "/planner?day=2026-05-04&city=%D7%91%D7%A0%D7%92%D7%A7%D7%95%D7%A7" },
+          { Icon: JournalNavIcon, label: "יומן", active: false, href: "/planner" },
           { Icon: WalletNavIcon, label: "ארנק", active: false, href: "/wallet" },
           { Icon: ReceiptNavIcon, label: "הוצאות", active: false, href: "/expenses" },
           { Icon: MoreNavIcon, label: "עוד", active: false, href: "/more" },

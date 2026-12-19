@@ -60,6 +60,8 @@ interface MoreLink {
 // פנימי) — כל מסך חייב "כתובת פנימית ברורה" לפי חבילת-העיצוב המחייבת.
 // רכיבי ה-Section עצמם לא שוכתבו, רק מוצגים כעת גם דרך ה-URL הישיר.
 const LINKS: { href: string; label: string; description: string }[] = [
+  { href: "/trips", label: "הטיולים שלי", description: "כל הטיולים, טיול חדש ומעבר בין טיולים" },
+  { href: "/notifications", label: "מרכז ההתראות", description: "תזכורות, עדכונים והתראות על הטיול" },
   { href: "/currencies", label: "ניהול מטבעות", description: "הוספה, מחיקה, סדר, מטבע מקומי ומטבע בסיס" },
   { href: "/wallet/cards", label: "ניהול כרטיסי אשראי", description: "הוספה, עריכה, מחיקה וכרטיס ראשי" },
   { href: "/backup", label: "גיבוי ושחזור", description: "גיבוי נתוני הארנק, שחזור וייצוא דוח הוצאות" },

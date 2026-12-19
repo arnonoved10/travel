@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ScreenShell, BottomNav, PageTitle, Card, Badge, PillTabs, COLOR, SPACE } from "../design-system";
+import { ScreenShell, PageTitle, Card, Badge, PillTabs, COLOR, SPACE } from "../design-system";
+import { LegacyBottomNav } from "../route/legacy-shared";
 import { FlagIcon } from "../country-currency-data";
 import { allTrips, setActiveTrip, disambiguatedTripName, tripColor, type DemoTrip, type TripStatus } from "../trips-data";
 
@@ -82,7 +83,7 @@ export default function TripsListScreen() {
           ))
         )}
       </div>
-      <BottomNav active="trips" />
+      <LegacyBottomNav active="more" />
     </ScreenShell>
   );
 }
