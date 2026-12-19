@@ -462,6 +462,10 @@ export function useWalletStore() {
     const idx = expenses.findIndex((e) => e.id === id);
     const tx = expenses[idx]!;
     pendingDeleteExpense.current = { tx, index: idx };
+    // דגל לכל מחיקה בנפרד (לא השוואה ל-ref המשותף): כשמוחקים שתי הוצאות ברצף,
+    // ה-ref כבר מצביע על השנייה בזמן שה-onClose של הראשונה רץ — והתמונה של
+    // הראשונה לא נמחקה לעולם.
+    let undone = false;
     setExpenses((prev) => prev.filter((e) => e.id !== id));
     applyDeltas(expenseBalanceDeltas(tx, -1));
     showToast(`"${tx.title}" נמחקה`, "בטל", () => {
@@ -473,13 +477,14 @@ export function useWalletStore() {
         return arr;
       });
       applyDeltas(expenseBalanceDeltas(pending.tx));
-      pendingDeleteExpense.current = null; // מסמן "הביטול קרה בפועל" עבור הבדיקה ב-onClose
+      pendingDeleteExpense.current = null;
+      if (pending.tx.id === tx.id) undone = true;
       dismissToast();
     }, () => {
       // מחיקת תמונת-הקבלה עצמה (באג קודם: לא נמחקה לעולם) — רק כשהטוסט-"בטל"
       // נסגר בלי ביטול (פג הזמן, כולל הארכה/השהיה, הוחלף או שהמסך ירד), כדי
       // ש"בטל" ישחזר גם את התמונה במלואה, לא רק את רשומת-ההוצאה.
-      if (tx.receiptId && pendingDeleteExpense.current?.tx.id === tx.id) deleteImage(tx.receiptId).catch((err) => console.error("deleteExpense: deleteImage failed:", err));
+      if (tx.receiptId && !undone) deleteImage(tx.receiptId).catch((err) => console.error("deleteExpense: deleteImage failed:", err));
     });
   }
 

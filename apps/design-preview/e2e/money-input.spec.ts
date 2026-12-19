@@ -12,6 +12,7 @@ test("מחיר מלון עם פסיק עשרוני נשמר בדיוק (לא פ�
   const title = `מלון פסיק ${Date.now()}`;
 
   await page.goto("/bookings/new?category=hotel");
+  await page.waitForLoadState("networkidle"); // ספארי: מילוי לפני hydration מתאפס
   await page.getByLabel("שם ההזמנה").fill(title);
   await page.getByRole("textbox", { name: "מחיר המלון", exact: true }).fill("120,50");
   await page.getByRole("button", { name: "שמירת ההזמנה" }).click();
@@ -35,6 +36,7 @@ test("מחיר מלון שלילי מציג שגיאה ולא נשמר", async (
   const title = `מלון שלילי ${Date.now()}`;
 
   await page.goto("/bookings/new?category=hotel");
+  await page.waitForLoadState("networkidle"); // ספארי: מילוי לפני hydration מתאפס
   await page.getByLabel("שם ההזמנה").fill(title);
   await page.getByRole("textbox", { name: "מחיר המלון", exact: true }).fill("-300");
   await page.getByRole("button", { name: "שמירת ההזמנה" }).click();
@@ -51,6 +53,7 @@ test("לחיצה כפולה מהירה על שמירת הוצאה יוצרת ר�
   const title = `כפולה ${Date.now()}`;
 
   await page.goto("/wallet/expense/new");
+  await page.waitForLoadState("networkidle"); // ספארי: מילוי לפני hydration מתאפס
   await page.getByLabel("סכום", { exact: true }).fill("10");
   await page.getByLabel("שם ההוצאה").fill(title);
   // שתי לחיצות בהפרש 50ms — לפני שהמסך מספיק לעבור.

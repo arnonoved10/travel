@@ -497,6 +497,8 @@ export function DocumentsSection({ onBack, showToast }: { onBack: () => void; sh
     const doc = documents[idx]!;
     if (!confirm(`למחוק את "${doc.title}"?`)) return;
     pendingDelete.current = { doc, index: idx };
+    // דגל לכל מחיקה בנפרד — ר' deleteExpense ב-wallet-store (שתי מחיקות ברצף).
+    let undone = false;
     setDocuments((prev) => prev.filter((d) => d.id !== id));
     showToast(`"${doc.title}" נמחק`, "בטל", () => {
       const pending = pendingDelete.current;
@@ -507,11 +509,12 @@ export function DocumentsSection({ onBack, showToast }: { onBack: () => void; sh
         return arr;
       });
       pendingDelete.current = null;
+      if (pending.doc.id === id) undone = true;
     }, () => {
       // מוחקת גם את תמונת-המסמך עצמה מ-IndexedDB — רק כשטוסט-"בטל" נסגר בלי
       // ביטול (פג הזמן, כולל הארכה/השהיה, הוחלף או שהמסך ירד), כדי ש"בטל"
       // ישחזר את התמונה במלואה, לא רק את הרשומה.
-      if (pendingDelete.current?.doc.id === id) deleteImage(id).catch((err) => console.error("DocumentsSection.remove: deleteImage failed:", err));
+      if (!undone) deleteImage(id).catch((err) => console.error("DocumentsSection.remove: deleteImage failed:", err));
     });
   }
 
