@@ -1,4 +1,4 @@
-import { loadJSON, saveJSON, nextId, tripScopedKey, type PaymentMethod, type Expense } from "./wallet-data";
+import { loadJSON, saveJSON, nextId, tripScopedKey, formatMoney, type PaymentMethod, type Expense } from "./wallet-data";
 import { currentScopeTripId } from "./trips-data";
 import { scaleSplitAmounts } from "./split-logic";
 
@@ -63,6 +63,18 @@ export interface Booking {
   hotelPriceAmount?: number;
   hotelPriceCurrency?: string;
   hotelPriceMethod?: PaymentMethod;
+  /** החזר שהתקבל בביטול (status "cancelled"), במטבע hotelPriceCurrency. לפי
+   * החלטת בעל האפליקציה (2026-12-19): בביטול שואלים אם התקבל החזר וכמה, ועלות
+   * הטיול יורדת בהתאם — הוצאת-המלון המקושרת = מחיר פחות ההחזר (0 = נמחקת).
+   * חסר בהזמנה מבוטלת = לא התקבל החזר (ההוצאה נשארת במלואה). */
+  refundAmount?: number;
+}
+
+/** העלות בפועל של הזמנת מלון: המחיר, ובהזמנה מבוטלת — המחיר פחות ההחזר. */
+export function hotelEffectiveCost(booking: Pick<Booking, "status" | "hotelPriceAmount" | "refundAmount">): number {
+  const price = booking.hotelPriceAmount ?? 0;
+  if (booking.status !== "cancelled" || !booking.refundAmount) return price;
+  return Math.max(0, Math.round((price - booking.refundAmount) * 100) / 100);
 }
 
 export const CATEGORY_LABEL: Record<BookingCategory, string> = {
@@ -186,25 +198,29 @@ export function syncHotelExpense(
   deleteExpense: (id: string) => void,
 ) {
   const linked = expenses.find((e) => e.bookingId === booking.id);
-  const hasPrice = booking.category === "hotel" && booking.hotelPriceAmount != null && booking.hotelPriceAmount > 0 && !!booking.hotelPriceCurrency;
+  const cost = booking.category === "hotel" ? hotelEffectiveCost(booking) : 0;
+  const hasPrice = booking.category === "hotel" && cost > 0 && !!booking.hotelPriceCurrency;
   if (!hasPrice) {
     if (linked) deleteExpense(linked.id);
     return;
   }
   saveExpense(
     {
-      title: booking.title,
+      title:
+        booking.status === "cancelled"
+          ? `${booking.title} (בוטל — ${booking.refundAmount ? `הוחזרו ${formatMoney(booking.refundAmount, booking.hotelPriceCurrency!)}` : "ללא החזר"})`
+          : booking.title,
       category: "מלון",
       currency: booking.hotelPriceCurrency!,
-      amount: booking.hotelPriceAmount!,
+      amount: cost,
       date: booking.checkIn,
       paymentMethod: booking.hotelPriceMethod ?? "cash",
       bookingId: booking.id,
       // שדות-החלוקה עצמם נשמרים (saveExpense ממזג) — אבל חלוקה מותאמת חייבת
       // לעקוב אחרי שינוי-מחיר, אחרת היא לא מסתכמת יותר והוצאת-המלון נעלמת
       // בשקט מ"מי חייב למי". מתאימים אותה יחסית, מדויק לסנט.
-      ...(linked && linked.splitMode === "custom" && linked.splitAmounts && linked.splitWith && linked.amount !== booking.hotelPriceAmount
-        ? { splitAmounts: scaleSplitAmounts(linked.splitAmounts, linked.splitWith, booking.hotelPriceAmount!) }
+      ...(linked && linked.splitMode === "custom" && linked.splitAmounts && linked.splitWith && linked.amount !== cost
+        ? { splitAmounts: scaleSplitAmounts(linked.splitAmounts, linked.splitWith, cost) }
         : {}),
     },
     null,

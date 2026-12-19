@@ -9,6 +9,7 @@ import {
   updateBooking,
   deleteBooking,
   syncHotelExpense,
+  hotelEffectiveCost,
   FLIGHT_STATUS_LABEL,
   BOOKING_START_DATE_LABEL,
   bookingEndDateLabel,
@@ -23,6 +24,7 @@ import { useSubmitLock } from "../../use-submit-lock";
 import { CurrencyPickerButton } from "../../pickers";
 import { useWalletStore } from "../../wallet-store";
 import { ToastBar } from "../../toast-bar";
+import { Sheet, PillSelect } from "../../ui-kit";
 
 const DEPOSIT_CATEGORIES = new Set(["hotel", "car"]);
 
@@ -32,6 +34,7 @@ export default function BookingDetailsScreen() {
   const store = useWalletStore();
   const [booking, setBooking] = useState<Booking | null | undefined>(undefined);
   const [editing, setEditing] = useState(false);
+  const [refundSheet, setRefundSheet] = useState<"cancel" | "edit" | null>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
@@ -48,8 +51,33 @@ export default function BookingDetailsScreen() {
     );
   }
 
+  // מלון ששולם (יש מחיר) — שואלים על החזר; שאר ההזמנות — אישור פשוט כמו קודם.
+  const isPaidHotel = booking.category === "hotel" && (booking.hotelPriceAmount ?? 0) > 0 && !!booking.hotelPriceCurrency;
+
+  function applyRefund(refundAmount: number | undefined) {
+    if (!booking) return;
+    const updated = updateBooking(booking.id, { status: "cancelled", refundAmount });
+    if (updated) {
+      setBooking(updated);
+      syncHotelExpense(updated, store.expenses, store.saveExpense, store.deleteExpense);
+      // הודעת אישור במקום הודעת "בטל" של מחיקת ההוצאה (בהחזר מלא): "בטל" שם היה
+      // מחזיר את ההוצאה בזמן שההזמנה רשומה כמוחזרת במלואה.
+      const currency = updated.hotelPriceCurrency ?? "ILS";
+      store.showToast(
+        refundAmount
+          ? `ההחזר נרשם: ${formatMoney(refundAmount, currency)} · עלות בפועל ${formatMoney(hotelEffectiveCost(updated), currency)}`
+          : "ההזמנה בוטלה — לא נרשם החזר",
+      );
+    }
+    setRefundSheet(null);
+  }
+
   function handleCancel() {
     if (!booking || booking.status === "cancelled") return;
+    if (isPaidHotel) {
+      setRefundSheet("cancel");
+      return;
+    }
     if (!confirm(`לבטל את ההזמנה "${booking.title}"?`)) return;
     const updated = updateBooking(booking.id, { status: "cancelled" });
     if (updated) setBooking(updated);
@@ -94,6 +122,16 @@ export default function BookingDetailsScreen() {
       {booking.status === "cancelled" ? (
         <div style={{ background: `${COLOR.danger}1A`, border: `1px solid ${COLOR.danger}55`, borderRadius: "16px", padding: SPACE.lg, textAlign: "center" }}>
           <div style={{ fontSize: "13.5px", fontWeight: 700, color: COLOR.danger }}>ההזמנה בוטלה</div>
+          {isPaidHotel ? (
+            <>
+              <div style={{ fontSize: "12px", color: COLOR.textSecondary, marginTop: "6px" }}>
+                {booking.refundAmount ? <>הוחזרו <Money text={formatMoney(booking.refundAmount, booking.hotelPriceCurrency!)} /> · עלות בפועל: <Money text={formatMoney(hotelEffectiveCost(booking), booking.hotelPriceCurrency!)} /></> : "לא התקבל החזר — המחיר המלא נשאר בהוצאות הטיול"}
+              </div>
+              <button type="button" onClick={() => setRefundSheet("edit")} style={{ marginTop: "8px", background: "none", border: "none", color: COLOR.primaryLight, fontSize: "12px", fontWeight: 700, cursor: "pointer", textDecoration: "underline", minHeight: "24px" }}>
+                עדכון ההחזר
+              </button>
+            </>
+          ) : null}
         </div>
       ) : booking.status === "confirmed" ? (
         <div style={{ background: `${COLOR.success}1A`, border: `1px solid ${COLOR.success}55`, borderRadius: "16px", padding: SPACE.lg, display: "flex", alignItems: "center", gap: SPACE.sm }}>
@@ -112,7 +150,7 @@ export default function BookingDetailsScreen() {
         {booking.checkOut ? <Row label="תאריך עזיבה" value={fmt(booking.checkOut)} /> : null}
         {booking.guests ? <Row label="אורחים" value={String(booking.guests)} /> : null}
         {booking.category === "hotel" && booking.hotelPriceAmount != null ? (
-          <Row label="מחיר המלון" value={<Money text={formatMoney(booking.hotelPriceAmount, booking.hotelPriceCurrency ?? "ILS")} />} badge="נוסף כהוצאה" last />
+          <Row label="מחיר המלון" value={<Money text={formatMoney(booking.hotelPriceAmount, booking.hotelPriceCurrency ?? "ILS")} />} badge={booking.status === "cancelled" && hotelEffectiveCost(booking) === 0 ? "הוחזר במלואו" : "נוסף כהוצאה"} last />
         ) : booking.totalPrice ? (
           <Row label="סכום כולל" value={<Money text={booking.totalPrice} />} badge="שולם במלואו" last />
         ) : null}
@@ -194,6 +232,7 @@ export default function BookingDetailsScreen() {
           }}
         />
       ) : null}
+      {refundSheet ? <CancelHotelSheet booking={booking} mode={refundSheet} onClose={() => setRefundSheet(null)} onConfirm={applyRefund} /> : null}
       <ToastBar toast={store.toast} />
     </ScreenShell>
   );
@@ -396,5 +435,78 @@ function Row({ label, value, badge, last }: { label: string; value: React.ReactN
         {badge ? <Badge tone="success">{badge}</Badge> : null}
       </span>
     </div>
+  );
+}
+
+type RefundKind = "none" | "partial" | "full";
+
+/**
+ * ביטול הזמנת מלון ששולמה (החלטת בעל האפליקציה, 2026-12-19): שואלים אם התקבל
+ * החזר וכמה. ההחזר נשמר בהזמנה (refundAmount), והוצאת-המלון המקושרת מתעדכנת
+ * למחיר פחות ההחזר — כך עלות הטיול בדוחות ויתרות הארנק/הכרטיס יורדות בהתאם.
+ * משמש גם לעדכון ההחזר אחרי הביטול (ההחזר הגיע מאוחר / הסכום השתנה).
+ */
+function CancelHotelSheet({ booking, mode, onClose, onConfirm }: { booking: Booking; mode: "cancel" | "edit"; onClose: () => void; onConfirm: (refundAmount: number | undefined) => void }) {
+  const price = booking.hotelPriceAmount ?? 0;
+  const currency = booking.hotelPriceCurrency ?? "ILS";
+  const existing = booking.refundAmount ?? 0;
+  const [kind, setKind] = useState<RefundKind>(existing <= 0 ? "none" : existing >= price ? "full" : "partial");
+  const [text, setText] = useState(existing > 0 && existing < price ? amountToInput(existing) : "");
+  const [error, setError] = useState<string | null>(null);
+
+  function confirm() {
+    if (kind === "none") return onConfirm(undefined);
+    if (kind === "full") return onConfirm(price);
+    const inputError = amountInputError(text);
+    if (inputError) return setError(inputError);
+    const amount = parseAmountInput(text);
+    if (amount >= price) return setError(`החזר חלקי חייב להיות קטן מהמחיר (${formatMoney(price, currency)}). אם הוחזר הכל — בחרו "החזר מלא".`);
+    onConfirm(amount);
+  }
+
+  const after = kind === "full" ? 0 : kind === "partial" && !amountInputError(text) ? Math.max(0, price - parseAmountInput(text)) : price;
+  return (
+    <Sheet title={mode === "cancel" ? "ביטול ההזמנה" : "עדכון ההחזר"} onClose={onClose}>
+      <div style={{ display: "flex", flexDirection: "column", gap: SPACE.md }}>
+        <div style={{ fontSize: "12.5px", color: COLOR.textSecondary, lineHeight: 1.6 }}>
+          המלון שולם {formatMoney(price, currency)}. האם קיבלתם החזר על הביטול?
+        </div>
+        <PillSelect
+          options={["none", "partial", "full"] as const}
+          value={kind}
+          onChange={(v) => {
+            setKind(v);
+            setError(null);
+          }}
+          labels={{ none: "לא התקבל החזר", partial: "החזר חלקי", full: "החזר מלא" }}
+        />
+        {kind === "partial" ? (
+          <Field label={`סכום ההחזר (${currency})`}>
+            <input
+              inputMode="decimal"
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                setError(null);
+              }}
+              aria-invalid={!!error}
+              aria-describedby={error ? "refund-error" : undefined}
+              style={inputStyle}
+            />
+          </Field>
+        ) : null}
+        {error ? (
+          <div id="refund-error" role="alert" style={{ color: COLOR.danger, fontSize: "12px" }}>
+            {error}
+          </div>
+        ) : null}
+        <div style={{ fontSize: "12px", color: COLOR.textSecondary }}>
+          העלות בפועל שתירשם בטיול: <Money text={formatMoney(after, currency)} />
+          {after === 0 ? " — ההוצאה תוסר מהארנק" : ""}
+        </div>
+        {mode === "cancel" ? <DangerButton onClick={confirm}>ביטול ההזמנה</DangerButton> : <PrimaryButton onClick={confirm}>שמירה</PrimaryButton>}
+        <SecondaryButton onClick={onClose}>{mode === "cancel" ? "חזרה בלי לבטל" : "סגירה"}</SecondaryButton>
+      </div>
+    </Sheet>
   );
 }
