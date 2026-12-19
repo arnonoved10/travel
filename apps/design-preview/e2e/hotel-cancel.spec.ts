@@ -41,7 +41,7 @@ test("ביטול מלון עם החזר חלקי מוריד את ההוצאה, �
   // המלון שולם במזומן: ההחזר (600) חוזר ליתרת היורו.
   expect(await eur(page)).toBeCloseTo(before + 600);
 
-  // ההחזר המלא הגיע מאוחר יותר — מעדכנים, וההוצאה מוסרת.
+  // ההחזר המלא הגיע מאוחר יותר — מעדכנים: ההוצאה נשארת בסכום 0 (עם כל פרטיה).
   await page.getByRole("button", { name: "עדכון ההחזר" }).click();
   const edit = page.getByRole("dialog", { name: "עדכון ההחזר" });
   await edit.getByRole("button", { name: "החזר מלא" }).click();
@@ -50,8 +50,8 @@ test("ביטול מלון עם החזר חלקי מוריד את ההוצאה, �
   // אין הודעת "בטל" שהייתה מחזירה את ההוצאה.
   await expect(page.getByRole("button", { name: "בטל" })).toHaveCount(0);
   await expect
-    .poll(async () => ((await readStorage(page, EXPENSES)) as Array<{ bookingId?: string }>).some((e) => e.bookingId === HOTEL))
-    .toBe(false);
+    .poll(async () => ((await readStorage(page, EXPENSES)) as Array<{ bookingId?: string; amount: number }>).find((e) => e.bookingId === HOTEL)?.amount)
+    .toBe(0);
   expect(await eur(page)).toBeCloseTo(before + 900);
 
   expect(errors).toEqual([]);

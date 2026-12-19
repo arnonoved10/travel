@@ -10,14 +10,14 @@ export type { ToastState };
  * יכריזו בעקביות על הודעה חדשה (אזור שנוצר יחד עם התוכן לא תמיד מוכרז).
  * הוא fixed בגודל אפס, ולכן לא תופס מקום בפריסה ולא משנה את המראה. */
 export function ToastBar({ toast }: { toast: ToastState | null }) {
-  const { setElement, onMouseEnter, onMouseLeave, onFocus, onBlur } = useToastPause<HTMLDivElement>(toast);
+  const { setElement, onPointerEnter, onPointerLeave, onFocus, onBlur } = useToastPause<HTMLDivElement>(toast);
   return (
     <div role="status" aria-live="polite" style={{ position: "fixed", bottom: 0, insetInlineStart: 0, width: 0, height: 0, zIndex: 40 }}>
       {toast ? (
         <div
           ref={setElement}
-          onMouseEnter={onMouseEnter}
-          onMouseLeave={onMouseLeave}
+          onPointerEnter={onPointerEnter}
+          onPointerLeave={onPointerLeave}
           onFocus={onFocus}
           onBlur={onBlur}
           style={{

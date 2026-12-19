@@ -31,10 +31,23 @@ describe("ביטול מלון והחזר", () => {
     expect(saved!.title).toContain("הוחזרו");
   });
 
-  it("החזר מלא: ההוצאה מוסרת", () => {
+  it("החזר מלא: ההוצאה נשארת בסכום 0 (לא נמחקת — נשמרים משלם, חלוקה, כרטיס וקבלה)", () => {
     const { saved, deleted } = run({ ...base, status: "cancelled", refundAmount: 300 });
+    expect(deleted).toBeNull();
+    expect(saved!.amount).toBe(0);
+    expect(saved!.title).toContain("הוחזרו");
+  });
+
+  it("ביטול לא יוצר מחדש הוצאה שהמשתמש מחק בכוונה", () => {
+    let saved: unknown = null;
+    syncHotelExpense({ ...base, status: "cancelled" }, [], (p) => (saved = p), () => {});
     expect(saved).toBeNull();
-    expect(deleted).toBe("x1");
+  });
+
+  it("הזמנה פעילה בלי הוצאה מקושרת — ההוצאה נוצרת כמו קודם", () => {
+    let saved: Omit<Expense, "id"> | null = null;
+    syncHotelExpense(base, [], (p) => (saved = p), () => {});
+    expect((saved as Omit<Expense, "id"> | null)?.amount).toBe(300);
   });
 
   it("בלי החזר: ההוצאה נשארת במלואה ומסומנת 'ללא החזר'", () => {

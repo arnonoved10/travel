@@ -198,12 +198,18 @@ export function syncHotelExpense(
   deleteExpense: (id: string) => void,
 ) {
   const linked = expenses.find((e) => e.bookingId === booking.id);
-  const cost = booking.category === "hotel" ? hotelEffectiveCost(booking) : 0;
-  const hasPrice = booking.category === "hotel" && cost > 0 && !!booking.hotelPriceCurrency;
+  const hasPrice = booking.category === "hotel" && (booking.hotelPriceAmount ?? 0) > 0 && !!booking.hotelPriceCurrency;
   if (!hasPrice) {
     if (linked) deleteExpense(linked.id);
     return;
   }
+  // הזמנה מבוטלת: מעדכנים רק הוצאה קיימת. אם המשתמש מחק אותה בכוונה (למשל רשם
+  // את התשלום ידנית), הביטול לא יוצר אותה מחדש — אחרת המלון נספר פעמיים.
+  if (booking.status === "cancelled" && !linked) return;
+  // בהחזר מלא העלות 0 — ההוצאה נשארת (בסכום 0, מסומנת "בוטל — הוחזרו") ולא
+  // נמחקת: כך נשמרים מי שילם, החלוקה, הכרטיס, ההערות והקבלה, ועדכון ההחזר
+  // בהמשך מחזיר אותה בדיוק כפי שהייתה.
+  const cost = hotelEffectiveCost(booking);
   saveExpense(
     {
       title:

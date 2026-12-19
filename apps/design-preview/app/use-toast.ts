@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FocusEvent, type MouseEvent } from "react";
+import { useEffect, useState, type FocusEvent, type PointerEvent } from "react";
 import { ToastController, type ToastState } from "./toast-controller";
 
 /**
@@ -24,6 +24,11 @@ export function useToast() {
  * שמדווחים לטוסט כשהעכבר מעליו או שהפוקוס בתוכו. בלי השפעה על המראה.
  * המצב נקרא ישירות מה-DOM (:hover / activeElement) ולא נשמר ב-refs.
  */
+/** עכבר מעל האלמנט — רק במכשיר שיש בו עכבר אמיתי (במגע :hover נשאר "דביק"). */
+function mouseHovering(el: Element): boolean {
+  return typeof matchMedia === "function" && matchMedia("(hover: hover)").matches && el.matches(":hover");
+}
+
 export function useToastPause<T extends HTMLElement>(toast: ToastState | null) {
   const [el, setEl] = useState<T | null>(null);
   const onPauseChange = toast?.onPauseChange;
@@ -32,18 +37,24 @@ export function useToastPause<T extends HTMLElement>(toast: ToastState | null) {
   // חדש, לכן בודקים את המצב הנוכחי ישירות.
   useEffect(() => {
     if (!el || !onPauseChange) return;
-    if (el.matches(":hover") || el.contains(document.activeElement)) onPauseChange(true);
+    if (mouseHovering(el) || el.contains(document.activeElement)) onPauseChange(true);
   }, [el, toast, onPauseChange]);
 
   const hasFocus = (node: T) => node.contains(document.activeElement);
   return {
     setElement: setEl,
-    onMouseEnter: () => onPauseChange?.(true),
-    onMouseLeave: (e: MouseEvent<T>) => onPauseChange?.(hasFocus(e.currentTarget)),
+    // רק עכבר אמיתי משהה: במגע נגיעה מייצרת hover "דביק" בלי יציאה אמינה, והטוסט
+    // (ואיתו המחיקה הדחויה של תמונות) היה נתקע בהשהיה.
+    onPointerEnter: (e: PointerEvent<T>) => {
+      if (e.pointerType === "mouse") onPauseChange?.(true);
+    },
+    onPointerLeave: (e: PointerEvent<T>) => {
+      if (e.pointerType === "mouse") onPauseChange?.(hasFocus(e.currentTarget));
+    },
     onFocus: () => onPauseChange?.(true),
     onBlur: (e: FocusEvent<T>) => {
       const stillInside = e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget);
-      onPauseChange?.(stillInside || e.currentTarget.matches(":hover"));
+      onPauseChange?.(stillInside || mouseHovering(e.currentTarget));
     },
   };
 }

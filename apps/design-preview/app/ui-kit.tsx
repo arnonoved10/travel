@@ -100,11 +100,11 @@ export function ChevronIcon() {
 // שקוראי-מסך יכריזו בעקביות על הודעה חדשה. ריחוף/פוקוס על הטוסט משהים את
 // ספירת-הזמן שלו (toast-controller.ts). המראה לא השתנה.
 export function ToastView({ toast }: { toast: ToastState | null }) {
-  const { setElement, onMouseEnter, onMouseLeave, onFocus, onBlur } = useToastPause<HTMLDivElement>(toast);
+  const { setElement, onPointerEnter, onPointerLeave, onFocus, onBlur } = useToastPause<HTMLDivElement>(toast);
   return (
     <div role="status" aria-live="polite" style={{ position: "fixed", insetInlineStart: "16px", insetInlineEnd: "16px", bottom: "calc(64px + 14px)", zIndex: 1600, display: "flex", justifyContent: "center" }}>
       {toast ? (
-        <div ref={setElement} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave} onFocus={onFocus} onBlur={onBlur} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", width: "100%", maxWidth: "460px", background: "rgba(15,22,42,0.97)", border: `1px solid ${COLOR.cardBorder}`, borderRadius: "14px", padding: "12px 16px", boxShadow: "0 10px 30px rgba(0,0,0,0.4)" }}>
+        <div ref={setElement} onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave} onFocus={onFocus} onBlur={onBlur} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", width: "100%", maxWidth: "460px", background: "rgba(15,22,42,0.97)", border: `1px solid ${COLOR.cardBorder}`, borderRadius: "14px", padding: "12px 16px", boxShadow: "0 10px 30px rgba(0,0,0,0.4)" }}>
           <span style={{ fontSize: "13px", color: "#fff" }}>{toast.message}</span>
           {toast.actionLabel ? (
             <button type="button" onClick={toast.onAction} style={{ background: "none", border: "none", color: COLOR.purpleText, fontWeight: 800, fontSize: "13px", cursor: "pointer" }}>

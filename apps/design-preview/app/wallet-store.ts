@@ -437,6 +437,9 @@ export function useWalletStore() {
     const removed = expenses.map((tx, index) => ({ tx, index })).filter(({ tx }) => idSet.has(tx.id));
     if (removed.length === 0) return;
     const token = ++pendingBulkDelete.current;
+    // דגל לכל מחיקה (כמו ב-deleteExpense): מחיקה מרובה שנייה מקדמת את ה-token
+    // לפני שה-onClose של הראשונה רץ, ובדיקת token שם השאירה את התמונות לעולם.
+    let undone = false;
     setExpenses((prev) => prev.filter((e) => !idSet.has(e.id)));
     for (const { tx } of removed) applyDeltas(expenseBalanceDeltas(tx, -1));
     showToast(`${removed.length} הוצאות נמחקו`, "בטל", () => {
@@ -448,10 +451,11 @@ export function useWalletStore() {
         return arr;
       });
       for (const { tx } of removed) applyDeltas(expenseBalanceDeltas(tx));
+      undone = true;
       dismissToast();
     }, () => {
       // נסגר הטוסט (פג הזמן / הוחלף / המסך ירד) בלי ביטול — המחיקה סופית.
-      if (pendingBulkDelete.current !== token) return;
+      if (undone) return;
       for (const { tx } of removed) {
         if (tx.receiptId) deleteImage(tx.receiptId).catch((err) => console.error("deleteExpenses: deleteImage failed:", err));
       }

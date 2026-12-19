@@ -223,10 +223,26 @@ export default function BookingDetailsScreen() {
           booking={booking}
           onClose={() => setEditing(false)}
           onSave={(patch) => {
+            // החזר שנרשם בביטול חייב להישאר תקף מול מחיר/מטבע ששונו בעריכה:
+            // מטבע אחר — ההחזר מתאפס (אין המרה אמינה) ומבקשים לעדכן; מחיר נמוך
+            // מההחזר — ההחזר מוגבל למחיר ("הוחזר במלואו").
+            let refundNote: string | null = null;
+            if (booking.status === "cancelled" && booking.refundAmount) {
+              const nextCurrency = patch.hotelPriceCurrency ?? booking.hotelPriceCurrency;
+              const nextPrice = "hotelPriceAmount" in patch ? patch.hotelPriceAmount : booking.hotelPriceAmount;
+              if (nextCurrency !== booking.hotelPriceCurrency) {
+                patch = { ...patch, refundAmount: undefined };
+                refundNote = "מטבע המלון השתנה — ההחזר אופס. עדכנו אותו בכפתור 'עדכון ההחזר'.";
+              } else if (nextPrice != null && booking.refundAmount > nextPrice) {
+                patch = { ...patch, refundAmount: nextPrice };
+                refundNote = "ההחזר הוגבל למחיר החדש של המלון.";
+              }
+            }
             const updated = updateBooking(booking.id, patch);
             if (updated) {
               setBooking(updated);
               if (updated.category === "hotel") syncHotelExpense(updated, store.expenses, store.saveExpense, store.deleteExpense);
+              if (refundNote) store.showToast(refundNote);
             }
             setEditing(false);
           }}
