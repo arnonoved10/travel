@@ -15,7 +15,16 @@ import { ToastController, type ToastState } from "./toast-controller";
 export function useToast() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [controller] = useState(() => new ToastController(setToast));
-  useEffect(() => () => controller.dispose(), [controller]);
+  useEffect(() => {
+    // יציאה מלאה מהדף (רענון, סגירת לשונית, "חזרה" לדף שנטען מחדש) לא מורידה את
+    // הרכיב — בלי זה מחיקה דחויה (תמונת קבלה/מסמך) לא הייתה מסתיימת לעולם.
+    const onPageHide = () => controller.dispose();
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      controller.dispose();
+    };
+  }, [controller]);
   return { toast, showToast: controller.show, dismissToast: controller.dismiss };
 }
 

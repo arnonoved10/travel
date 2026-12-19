@@ -35,7 +35,7 @@ import {
 } from "../wallet-data";
 import { type WalletStore } from "../wallet-store";
 import { findAnyTrip, NO_ACTIVE_TRIP_ID, resetAllTripScopedData } from "../trips-data";
-import { putImage, deleteImage, clearAllImages, PROFILE_PHOTO_ID } from "../image-store";
+import { putImage, deleteImage, clearAllImages, PROFILE_PHOTO_ID, markImagesPendingDelete, unmarkImagesPendingDelete } from "../image-store";
 import { useStoredImage } from "../use-stored-image";
 import { CloudBackupRow } from "../cloud-sync/sync-status-row";
 import { readSyncDeviceState } from "../cloud-sync/engine";
@@ -501,6 +501,7 @@ export function DocumentsSection({ onBack, showToast }: { onBack: () => void; sh
     pendingDelete.current = { doc, index: idx };
     // דגל לכל מחיקה בנפרד — ר' deleteExpense ב-wallet-store (שתי מחיקות ברצף).
     let undone = false;
+    markImagesPendingDelete([id]);
     setDocuments((prev) => prev.filter((d) => d.id !== id));
     showToast(`"${doc.title}" נמחק`, "בטל", () => {
       const pending = pendingDelete.current;
@@ -511,7 +512,10 @@ export function DocumentsSection({ onBack, showToast }: { onBack: () => void; sh
         return arr;
       });
       pendingDelete.current = null;
-      if (pending.doc.id === id) undone = true;
+      if (pending.doc.id === id) {
+        undone = true;
+        unmarkImagesPendingDelete([id]);
+      }
     }, () => {
       // מוחקת גם את תמונת-המסמך עצמה מ-IndexedDB — רק כשטוסט-"בטל" נסגר בלי
       // ביטול (פג הזמן, כולל הארכה/השהיה, הוחלף או שהמסך ירד), כדי ש"בטל"

@@ -2917,7 +2917,8 @@ export function MobileHomeMock() {
           לא אמוג'י/אותיות. אותו סגנון/עובי-קו/גודל לכולם. פעיל: סגול + זוהר
           עדין + רקע מעוגל. לא-פעיל: אפור בהיר וברור. אזור-לחיצה מוגדל לנוחות
           מובייל, רווחים שווים. */}
-      <div
+      <nav
+        aria-label="ניווט ראשי"
         style={{
           position: "fixed",
           insetInlineStart: 0,
@@ -2957,6 +2958,7 @@ export function MobileHomeMock() {
                   }
             }
             aria-disabled={href ? undefined : true}
+            aria-current={active ? "page" : undefined}
             style={{
               display: "flex",
               flexDirection: "column",
@@ -2992,7 +2994,7 @@ export function MobileHomeMock() {
             <span style={{ fontSize: "10px", fontWeight: active ? 700 : 500, color: active ? COLOR.purpleText : "#a7afc9" }}>{label}</span>
           </Link>
         ))}
-      </div>
+      </nav>
 
       {/* כפתור-AI יחיד — עגול (64px), מרחף במרכז מעל התפריט (position:fixed
           נפרד לגמרי, לא child של שורת-הניווט — לא מזיז שום פריט-ניווט). דרישה

@@ -276,7 +276,8 @@ function AddExpenseForm() {
   function handleDelete() {
     if (!editing) return;
     if (!confirm(`למחוק את ההוצאה "${editing.title}"?`)) return;
-    store.deleteExpense(editing.id);
+    // ההודעה עם "בטל" מוצגת במסך הארנק (המסך הזה יורד מיד).
+    store.deleteExpense(editing.id, { carryToNextScreen: true });
     router.push("/wallet");
   }
 

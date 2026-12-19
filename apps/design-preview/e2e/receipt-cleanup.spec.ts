@@ -76,3 +76,35 @@ test("שתי מחיקות ברצף מוחקות את שתי תמונות הקב�
   await expect.poll(() => imageExists(page, C.receiptId), { timeout: 12_000 }).toBe(false);
   expect(await imageExists(page, B.receiptId)).toBe(true);
 });
+
+test("רענון באמצע חלון 'בטל' לא משאיר תמונה יתומה; 'בטל' ואז רענון שומר אותה", async ({ page }) => {
+  await setup(page);
+  page.on("dialog", (d) => d.accept());
+  // מחיקה ורענון מיד — המחיקה נקטעת, ומושלמת בטעינה הבאה.
+  await page.getByRole("button", { name: `מחיקת ההוצאה ${A.title}` }).click();
+  await expect(page.getByRole("button", { name: "בטל" })).toBeVisible();
+  await page.reload();
+  await expect.poll(() => imageExists(page, A.receiptId)).toBe(false);
+  // מחיקה, "בטל", רענון — התמונה נשארת וההוצאה חוזרת.
+  await page.getByRole("button", { name: `מחיקת ההוצאה ${B.title}` }).click();
+  await page.getByRole("button", { name: "בטל" }).click();
+  await expect(page.getByRole("button", { name: `מחיקת ההוצאה ${B.title}` })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: `מחיקת ההוצאה ${B.title}` })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await imageExists(page, B.receiptId)).toBe(true);
+});
+
+test("מחיקה ממסך עריכת ההוצאה: 'בטל' מופיע במסך הארנק ומחזיר את ההוצאה עם התמונה", async ({ page }) => {
+  await setup(page);
+  page.on("dialog", (d) => d.accept());
+  await page.goto(`/wallet/expense/new?edit=${C.id}`);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "מחיקת ההוצאה" }).click();
+  await expect(page).toHaveURL(/\/wallet$/);
+  await page.getByRole("button", { name: "בטל" }).click();
+  await expect
+    .poll(async () => ((await page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "[]"), KEY)) as Array<{ id: string }>).some((e) => e.id === C.id))
+    .toBe(true);
+  expect(await imageExists(page, C.receiptId)).toBe(true);
+});

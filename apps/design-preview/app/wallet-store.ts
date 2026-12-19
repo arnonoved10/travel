@@ -37,7 +37,7 @@ import {
   type BalanceDelta,
 } from "./wallet-data";
 import { currentScopeTripId, activeTrip } from "./trips-data";
-import { putImage, deleteImage } from "./image-store";
+import { putImage, deleteImage, markImagesPendingDelete, unmarkImagesPendingDelete, flushPendingImageDeletes } from "./image-store";
 
 // הוצאה ששילם שותף (לא אני) לא יוצאת מהארנק/מהכרטיס שלי — החוב כלפיו
 // מחושב במסך "שותפים וחלוקת הוצאות", לא ביתרות.
@@ -47,7 +47,8 @@ import { putImage, deleteImage } from "./image-store";
 // בין מסכים בניווט פנימי) ל-useWalletStore הבא שנטען, שמציג את ההודעה.
 type CarriedUndo =
   | { tripId: string; at: number; kind: "conversion"; record: ConversionRecord; index: number }
-  | { tripId: string; at: number; kind: "deposit"; deposit: Deposit; index: number };
+  | { tripId: string; at: number; kind: "deposit"; deposit: Deposit; index: number }
+  | { tripId: string; at: number; kind: "expense"; tx: Expense; index: number };
 let carriedUndo: CarriedUndo | null = null;
 const CARRIED_UNDO_MAX_AGE_MS = 4000;
 
@@ -88,7 +89,6 @@ export function useWalletStore() {
   // dismissToast מסתיר טוסט מיידית (למשל כשפותחים חלונית חדשה, כדי שטוסט-"בטל"
   // ישן לא יישאר גלוי מאחוריה).
   const { toast, showToast, dismissToast } = useToast();
-  const pendingDeleteExpense = useRef<{ tx: Expense; index: number } | null>(null);
   const pendingDeleteCard = useRef<{ card: CreditCardInfo; index: number } | null>(null);
   const pendingDeleteAddition = useRef<{ addition: MoneyAddition; index: number } | null>(null);
   const pendingDeleteConversion = useRef<{ record: ConversionRecord; index: number } | null>(null);
@@ -120,6 +120,8 @@ export function useWalletStore() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from localStorage after mount; reading it during render breaks SSR hydration
     hydrateFromStorage();
     setHydrated(true);
+    // מחיקות תמונה שנקטעו בטעינה קודמת (רענון/סגירה באמצע חלון "בטל").
+    void flushPendingImageDeletes();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // סנכרון הענן החיל שינויים (במסך הזה או בלשונית אחרת) — טוענים מחדש מהאחסון,
@@ -440,6 +442,7 @@ export function useWalletStore() {
     // דגל לכל מחיקה (כמו ב-deleteExpense): מחיקה מרובה שנייה מקדמת את ה-token
     // לפני שה-onClose של הראשונה רץ, ובדיקת token שם השאירה את התמונות לעולם.
     let undone = false;
+    markImagesPendingDelete(removed.map(({ tx }) => tx.receiptId));
     setExpenses((prev) => prev.filter((e) => !idSet.has(e.id)));
     for (const { tx } of removed) applyDeltas(expenseBalanceDeltas(tx, -1));
     showToast(`${removed.length} הוצאות נמחקו`, "בטל", () => {
@@ -452,6 +455,7 @@ export function useWalletStore() {
       });
       for (const { tx } of removed) applyDeltas(expenseBalanceDeltas(tx));
       undone = true;
+      unmarkImagesPendingDelete(removed.map(({ tx }) => tx.receiptId));
       dismissToast();
     }, () => {
       // נסגר הטוסט (פג הזמן / הוחלף / המסך ירד) בלי ביטול — המחיקה סופית.
@@ -462,35 +466,44 @@ export function useWalletStore() {
     });
   }
 
-  function deleteExpense(id: string) {
+  /** carryToNextScreen: מחיקה ממסך שעובר מיד למסך אחר (עריכת הוצאה) — ההודעה
+   * עם "בטל" מוצגת במסך הבא דרך carriedUndo, כמו בהמרות ובפיקדונות. */
+  function deleteExpense(id: string, opts?: { carryToNextScreen?: boolean }) {
     const idx = expenses.findIndex((e) => e.id === id);
+    if (idx === -1) return;
     const tx = expenses[idx]!;
-    pendingDeleteExpense.current = { tx, index: idx };
-    // דגל לכל מחיקה בנפרד (לא השוואה ל-ref המשותף): כשמוחקים שתי הוצאות ברצף,
-    // ה-ref כבר מצביע על השנייה בזמן שה-onClose של הראשונה רץ — והתמונה של
-    // הראשונה לא נמחקה לעולם.
-    let undone = false;
+    markImagesPendingDelete([tx.receiptId]);
     setExpenses((prev) => prev.filter((e) => e.id !== id));
     applyDeltas(expenseBalanceDeltas(tx, -1));
+    if (opts?.carryToNextScreen) {
+      carriedUndo = { tripId, at: Date.now(), kind: "expense", tx, index: idx };
+      return;
+    }
+    showExpenseUndoToast(tx, idx);
+  }
+  // דגל לכל מחיקה בנפרד (לא ref משותף): כשמוחקים שתי הוצאות ברצף, ה-onClose של
+  // הראשונה רץ אחרי שהשנייה כבר התחילה — ובדיקה מול ref משותף השאירה את התמונה.
+  function showExpenseUndoToast(tx: Expense, index: number) {
+    let undone = false;
     showToast(`"${tx.title}" נמחקה`, "בטל", () => {
-      const pending = pendingDeleteExpense.current;
-      if (!pending) return;
+      if (undone) return;
+      undone = true;
       setExpenses((prev) => {
+        if (prev.some((e) => e.id === tx.id)) return prev;
         const arr = [...prev];
-        arr.splice(pending.index, 0, pending.tx);
+        arr.splice(Math.min(index, arr.length), 0, tx);
         return arr;
       });
-      applyDeltas(expenseBalanceDeltas(pending.tx));
-      pendingDeleteExpense.current = null;
-      if (pending.tx.id === tx.id) undone = true;
+      applyDeltas(expenseBalanceDeltas(tx));
+      unmarkImagesPendingDelete([tx.receiptId]);
       dismissToast();
     }, () => {
-      // מחיקת תמונת-הקבלה עצמה (באג קודם: לא נמחקה לעולם) — רק כשהטוסט-"בטל"
-      // נסגר בלי ביטול (פג הזמן, כולל הארכה/השהיה, הוחלף או שהמסך ירד), כדי
-      // ש"בטל" ישחזר גם את התמונה במלואה, לא רק את רשומת-ההוצאה.
+      // תמונת הקבלה נמחקת רק כשחלון ה"בטל" נסגר בלי ביטול (פג הזמן, הוחלף או
+      // שהמסך ירד), כדי ש"בטל" ישחזר גם את התמונה ולא רק את הרשומה.
       if (tx.receiptId && !undone) deleteImage(tx.receiptId).catch((err) => console.error("deleteExpense: deleteImage failed:", err));
     });
   }
+
 
   // ---------- פיקדונות (מלון/רכב שכור/וכו') ----------
   // בניגוד להוצאה: לא הוצאה קבועה — יורד מהארנק/נספר-על-הכרטיס כשניתן,
@@ -613,7 +626,8 @@ export function useWalletStore() {
     carriedUndo = null;
     if (Date.now() - carried.at > CARRIED_UNDO_MAX_AGE_MS) return;
     if (carried.kind === "conversion") showConversionUndoToast(carried.record, carried.index);
-    else showDepositUndoToast(carried.deposit, carried.index);
+    else if (carried.kind === "deposit") showDepositUndoToast(carried.deposit, carried.index);
+    else showExpenseUndoToast(carried.tx, carried.index);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 
