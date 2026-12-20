@@ -142,6 +142,16 @@ export async function deleteAllCloudData(sb: SupabaseClient): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+/**
+ * מחיקת החשבון לצמיתות (ר' dp_delete_my_account ב-SQL): המשתמש, הגיבוי
+ * בענן וקישורי השיתוף. אחר כך ניתוק מקומי — הטוקן כבר לא תקף.
+ */
+export async function deleteMyAccount(sb: SupabaseClient): Promise<void> {
+  const { error } = await sb.rpc("dp_delete_my_account");
+  if (error) throw new Error(error.message);
+  await sb.auth.signOut({ scope: "local" }).catch(() => undefined);
+}
+
 /** מזהה המשתמש המחובר לענן כרגע, או null (מקומי, בלי בקשת רשת). */
 export function cloudUserId(sb: SupabaseClient): Promise<string | null> {
   return currentUserId(sb);

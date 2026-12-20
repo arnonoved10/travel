@@ -620,6 +620,30 @@ $$;
 revoke all on function public.dp_kv_delete_all() from public, anon;
 grant execute on function public.dp_kv_delete_all() to authenticated;
 
+-- "מחיקת החשבון" (מסך עוד → הגדרות): מוחק את המשתמש המחובר עצמו בלבד.
+-- כל הטבלאות מפנות ל-auth.users עם on delete cascade, כך שהגיבוי בענן
+-- וקישורי השיתוף נמחקים יחד איתו. security definer — כי למשתמש רגיל אין
+-- הרשאה ל-auth.users; הפונקציה לא מקבלת פרמטרים ופועלת רק על auth.uid(),
+-- כך שאי אפשר למחוק דרכה משתמש אחר. בלי מפתח service_role בשום מקום.
+create or replace function public.dp_delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := (select auth.uid());
+begin
+  if uid is null then
+    raise exception 'not signed in' using errcode = '42501';
+  end if;
+  delete from auth.users where id = uid;
+end;
+$$;
+
+revoke all on function public.dp_delete_my_account() from public, anon;
+grant execute on function public.dp_delete_my_account() to authenticated;
+
 -- ############################################################################
 -- סוף חלק ב'.
 -- ############################################################################

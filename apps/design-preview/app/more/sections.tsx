@@ -36,6 +36,7 @@ import { findAnyTrip, NO_ACTIVE_TRIP_ID, resetAllTripScopedData } from "../trips
 import { putImage, deleteImage, clearAllImages, PROFILE_PHOTO_ID, markImagesPendingDelete, unmarkImagesPendingDelete } from "../image-store";
 import { useStoredImage } from "../use-stored-image";
 import { CloudBackupRow } from "../cloud-sync/sync-status-row";
+import { DeleteAccountButton } from "../cloud-sync/delete-account-button";
 import { readSyncDeviceState } from "../cloud-sync/engine";
 import { cloudUserId, deleteAllCloudData, getCloudBrowserClient, isCloudConfigured } from "../cloud-sync/supabase-client";
 
@@ -898,6 +899,7 @@ export function SettingsSection({ onBack, showToast }: { onBack: () => void; sho
       <button type="button" onClick={resetDemoData} style={{ padding: "13px", borderRadius: "12px", background: "rgba(239,111,97,0.14)", border: `1px solid ${COLOR.danger}45`, color: COLOR.danger, fontSize: "14px", fontWeight: 800, cursor: "pointer" }}>
         מחיקת כל הנתונים שלי
       </button>
+      <DeleteAccountButton />
 
       {comingSoon ? <ComingSoonSheet label={comingSoon} onClose={() => setComingSoon(null)} /> : null}
     </>
