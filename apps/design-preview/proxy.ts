@@ -1,14 +1,16 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { readSupabasePublishableKey, readSupabaseUrl } from "./lib/supabase/env";
+import { sessionEndedByRememberChoice } from "./lib/remember-me";
 
 // מסכי ההתחברות: פתוחים בלי משתמש, ומשתמש מחובר מופנה מהם לדף הבית.
-const AUTH_PATHS = ["/login", "/register"];
+const AUTH_PATHS = ["/login", "/register", "/forgot-password"];
 // מסמכים משפטיים: פתוחים לכולם — גם לפני הרשמה וגם למשתמש מחובר.
 // /shared/<token>: טיול ששותף בקישור — לקריאה בלבד, נקרא רק דרך
 // get_shared_trip (security definer) לפי טוקן אקראי של 256 ביט.
 // /api/csp-report: דיווחי אבטחה מהדפדפן — מגיעים גם לפני התחברות.
-const OPEN_PATHS = ["/privacy", "/terms", "/accessibility", "/shared", "/api/csp-report"];
+// /reset-password: נפתח מקישור במייל — לפני ההחלפה אין משתמש ואחריה יש, ושני המצבים חייבים להגיע לדף.
+const OPEN_PATHS = ["/privacy", "/terms", "/accessibility", "/shared", "/api/csp-report", "/reset-password"];
 
 function matchesAny(pathname: string, paths: string[]): boolean {
   return paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
@@ -69,9 +71,30 @@ export async function proxy(request: NextRequest) {
 
   // getUser (ולא getSession) — הוא מאמת את הטוקן מול השרת של Supabase
   // במקום לסמוך על עוגייה שאפשר לזייף.
-  const {
+  let {
     data: { user },
   } = await supabase.auth.getUser();
+
+  // "זכור אותי" לא סומן והדפדפן נסגר מאז ← מנתקים (הנתונים במכשיר נשארים).
+  if (user && sessionEndedByRememberChoice((name) => request.cookies.get(name)?.value)) {
+    try {
+      await supabase.auth.signOut({ scope: "local" });
+    } catch (err) {
+      console.warn("[proxy] signOut after session end failed:", err);
+    }
+    // גם אם הבקשה לשרת נכשלה — עוגיות הסשן נמחקות בכל מקרה.
+    for (const c of request.cookies.getAll()) {
+      if (c.name.startsWith("sb-")) response.cookies.set(c.name, "", { path: "/", maxAge: 0 });
+    }
+    user = null;
+  }
+
+  // הפניה ששומרת את העוגיות שעודכנו בבקשה הזו (רענון/ניתוק) — בלי זה הן אובדות.
+  const redirectTo = (target: URL) => {
+    const r = NextResponse.redirect(target);
+    for (const c of response.cookies.getAll()) r.cookies.set(c);
+    return r;
+  };
 
   const { pathname } = request.nextUrl;
 
@@ -80,14 +103,14 @@ export async function proxy(request: NextRequest) {
     loginUrl.pathname = "/login";
     // שומר לאן המשתמש רצה להגיע, כדי להחזיר אותו לשם אחרי ההתחברות.
     loginUrl.searchParams.set("next", pathname);
-    return NextResponse.redirect(loginUrl);
+    return redirectTo(loginUrl);
   }
 
   if (user && isAuthPath(pathname)) {
     const homeUrl = request.nextUrl.clone();
     homeUrl.pathname = "/";
     homeUrl.search = "";
-    return NextResponse.redirect(homeUrl);
+    return redirectTo(homeUrl);
   }
 
   return response;

@@ -21,3 +21,21 @@ test("הצהרת הנגישות נפתחת מקישור במסך ההתחברו�
   await expect(page).toHaveURL(/\/accessibility$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("הצהרת נגישות");
 });
+
+/** מסך הכניסה: "זכור אותי" מסומן כברירת מחדל, וקישור "שכחתי סיסמה" מוביל למסך השליחה. */
+test("מסך הכניסה: זכור אותי ושכחתי סיסמה", async ({ page }) => {
+  await page.goto("/login");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("checkbox", { name: "זכור אותי במכשיר הזה" })).toBeChecked();
+  await page.getByRole("link", { name: "שכחתי סיסמה" }).click();
+  await expect(page).toHaveURL(/\/forgot-password$/);
+  await expect(page.getByRole("heading", { name: "שכחתי סיסמה" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "שליחת קישור" })).toBeVisible();
+});
+
+/** קישור איפוס שפג תוקף מציג הודעה ברורה והצעה לשלוח קישור חדש. */
+test("קישור איפוס סיסמה שפג תוקף", async ({ page }) => {
+  await page.goto("/reset-password#error=access_denied&error_code=otp_expired");
+  await expect(page.getByRole("alert").filter({ hasText: "פג תוקף" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "שליחת קישור חדש" })).toHaveAttribute("href", "/forgot-password");
+});

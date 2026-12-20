@@ -9,11 +9,14 @@ import { COLOR, FONT, SPACE, RADIUS, Card, Field, PrimaryButton, ScreenShell } f
 import { PasswordField, authInputStyle } from "../auth-fields";
 import { safeInternalPath } from "../safe-redirect";
 import { LegalLinks } from "../legal-links";
+import { applyRememberChoice } from "@/lib/remember-me";
 
 function LoginForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // "זכור אותי": מסומן — נשארים מחוברים; לא מסומן — התחברות מחדש אחרי סגירת הדפדפן.
+  const [remember, setRemember] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -38,6 +41,8 @@ function LoginForm() {
         }
         return;
       }
+
+      applyRememberChoice(remember);
 
       // next נשמר ע"י ה-proxy כשהוא חסם ניסיון כניסה למסך מוגן. נקרא
       // מ-window ולא ב-useSearchParams במכוון: ה-hook הזה מכריח את כל
@@ -73,6 +78,16 @@ function LoginForm() {
         </Field>
 
         <PasswordField label="סיסמה" value={password} onChange={setPassword} autoComplete="current-password" />
+
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: SPACE.sm, flexWrap: "wrap" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: "8px", ...FONT.small, color: COLOR.textSecondary, cursor: "pointer" }}>
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} style={{ width: "18px", height: "18px", flexShrink: 0, accentColor: COLOR.primary }} />
+            זכור אותי במכשיר הזה
+          </label>
+          <Link href="/forgot-password" style={{ ...FONT.small, color: COLOR.primaryLight, fontWeight: 700 }}>
+            שכחתי סיסמה
+          </Link>
+        </div>
 
         {errorMessage ? (
           <p role="alert" style={{ ...FONT.small, color: COLOR.danger, margin: 0 }}>
