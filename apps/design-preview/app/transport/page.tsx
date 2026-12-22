@@ -130,7 +130,7 @@ function RideCard({ booking: b, now, todayStr, onCancel }: { booking: Booking; n
         {b.address ? (
           <div style={{ display: "flex", justifyContent: "space-between", gap: SPACE.sm }}>
             <span>כתובת</span>
-            <span style={{ color: COLOR.textPrimary, fontWeight: 600, textAlign: "end" }}>{b.address}</span>
+            <span style={{ color: COLOR.textPrimary, fontWeight: 600, textAlign: "end", minWidth: 0 }}>{b.address}</span>
           </div>
         ) : null}
         {b.confirmationNumber ? (

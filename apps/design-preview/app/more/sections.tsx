@@ -32,7 +32,7 @@ import {
   type WalletState,
 } from "../wallet-data";
 import { type WalletStore } from "../wallet-store";
-import { findAnyTrip, NO_ACTIVE_TRIP_ID, resetAllTripScopedData } from "../trips-data";
+import { currentScopeTripId, findAnyTrip, NO_ACTIVE_TRIP_ID, resetAllTripScopedData } from "../trips-data";
 import { putImage, deleteImage, clearAllImages, PROFILE_PHOTO_ID, markImagesPendingDelete, unmarkImagesPendingDelete } from "../image-store";
 import { useStoredImage } from "../use-stored-image";
 import { CloudBackupRow } from "../cloud-sync/sync-status-row";
@@ -485,8 +485,8 @@ export function DocumentsSection({ onBack, showToast }: { onBack: () => void; sh
         <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
           {documents.map((d) => (
             <Card key={d.id} style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <button type="button" onClick={() => setViewing(d)} style={{ width: "44px", height: "44px", borderRadius: "10px", overflow: "hidden", border: `1px solid ${COLOR.cardBorder}`, padding: 0, cursor: "pointer", flexShrink: 0 }}>
-                <DocumentThumbnail id={d.id} title={d.title} />
+              <button type="button" aria-label={`צפייה במסמך ${d.title}`} onClick={() => setViewing(d)} style={{ width: "44px", height: "44px", borderRadius: "10px", overflow: "hidden", border: `1px solid ${COLOR.cardBorder}`, padding: 0, cursor: "pointer", flexShrink: 0 }}>
+                <DocumentThumbnail id={d.id} title="" />
               </button>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: "13.5px", fontWeight: 700, color: "#fff" }}>{d.title}</div>
@@ -627,8 +627,10 @@ export function ProfileSection({ onBack, showToast }: { onBack: () => void; show
   const displayedPhoto = photoPreview !== undefined ? photoPreview : storedPhotoUrl;
 
   useEffect(() => {
+    const stored = loadJSON(SK.profile, DEFAULT_PROFILE);
+    // מטבע הבסיס שמוצג = זה של הטיול הפעיל (שאותו קוראים הארנק/השותפים).
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
-    setProfile(loadJSON(SK.profile, DEFAULT_PROFILE));
+    setProfile({ ...stored, baseCurrency: loadJSON(tripScopedKey(SK.baseCcy, currentScopeTripId()), stored.baseCurrency) });
   }, []);
 
   async function handlePhoto(file: File) {
@@ -647,6 +649,7 @@ export function ProfileSection({ onBack, showToast }: { onBack: () => void; show
     }
     saveJSON(SK.profile, profile);
     saveJSON(SK.baseCcy, profile.baseCurrency);
+    saveJSON(tripScopedKey(SK.baseCcy, currentScopeTripId()), profile.baseCurrency);
     showToast("הפרופיל נשמר");
   }
 
@@ -741,7 +744,7 @@ export function SettingsSection({ onBack, showToast }: { onBack: () => void; sho
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage after mount to avoid an SSR hydration mismatch
     setSettings(loadJSON(SK.settings, DEFAULT_SETTINGS));
-    setBaseCurrency(loadJSON(SK.baseCcy, "ILS"));
+    setBaseCurrency(loadJSON(tripScopedKey(SK.baseCcy, currentScopeTripId()), loadJSON(SK.baseCcy, "ILS")));
     setNotifStatus(typeof Notification !== "undefined" ? Notification.permission : "unsupported");
     setStorageBytes(computeStorageUsageBytes());
   }, []);
@@ -756,6 +759,8 @@ export function SettingsSection({ onBack, showToast }: { onBack: () => void; sho
   function changeBaseCurrency(code: string) {
     setBaseCurrency(code);
     saveJSON(SK.baseCcy, code);
+    // הארנק, השותפים והדוח קוראים את מטבע הבסיס של הטיול הפעיל.
+    saveJSON(tripScopedKey(SK.baseCcy, currentScopeTripId()), code);
     showToast(`מטבע הבסיס עודכן ל-${code}`);
   }
   async function requestNotifications() {
@@ -853,7 +858,7 @@ export function SettingsSection({ onBack, showToast }: { onBack: () => void; sho
       </Card>
       <Card>
         <Field label="מטבע בסיס">
-          <CurrencyPickerButton selectedCode={baseCurrency} onSelect={changeBaseCurrency} />
+          <CurrencyPickerButton selectedCode={baseCurrency} onSelect={changeBaseCurrency} testId="settings-default-currency" />
         </Field>
       </Card>
       <Card>

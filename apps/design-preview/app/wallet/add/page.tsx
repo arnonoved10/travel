@@ -89,7 +89,7 @@ export default function AddMoneyScreen() {
         <div style={{ display: "flex", flexDirection: "column", gap: SPACE.xs }}>
           {SOURCES.map((s) => (
             <label key={s} style={{ display: "flex", alignItems: "center", gap: SPACE.sm, padding: "10px 12px", borderRadius: "12px", background: COLOR.card, border: `1px solid ${source === s ? COLOR.primary : COLOR.border}`, cursor: "pointer" }}>
-              <input type="radio" checked={source === s} onChange={() => setSource(s)} />
+              <input type="radio" name="wallet-add-source" checked={source === s} onChange={() => setSource(s)} />
               <span style={{ fontSize: "13px", color: COLOR.textPrimary }}>{MONEY_SOURCE_LABEL[s]}</span>
             </label>
           ))}

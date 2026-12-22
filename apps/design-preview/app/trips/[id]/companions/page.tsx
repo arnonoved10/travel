@@ -137,6 +137,8 @@ export default function TripCompanionsScreen() {
     if (!companionDraft || companionLock.isLocked()) return;
     const name = companionDraft.name.trim();
     if (!name) return setFormError("יש להזין שם");
+    const sameName = (a: string) => a.trim().toLocaleLowerCase() === name.toLocaleLowerCase();
+    if (companions.some((c) => c.id !== companionDraft.id && sameName(c.name))) return setFormError("כבר יש שותף בשם הזה — יש לבחור שם אחר (למשל להוסיף שם משפחה)");
     const email = companionDraft.email.trim();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setFormError("כתובת האימייל אינה תקינה");
     companionLock.lock();

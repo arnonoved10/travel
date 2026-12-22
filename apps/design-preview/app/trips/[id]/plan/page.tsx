@@ -10,6 +10,7 @@ import type { DemoWeatherResult } from "../../../actions";
 import { fetchWeather, destinationHour, destinationTime } from "../../../weather-client";
 import { resolvePlaceCoords } from "../../../place-weather";
 import { tripPlaceFor } from "../../../trip-place";
+import { useTemperatureFormatter } from "../../../temperature";
 import { today, isValidISODate, LOCAL_DATA_CHANGED_EVENT } from "../../../wallet-data";
 
 const CATEGORY_LABEL: Record<TripActivity["category"], string> = { אתר: "אתר היסטורי", אוכל: "קולינרי", קניות: "שופינג", טיול: "סיור עירוני", עוד: "פעילות" };
@@ -178,6 +179,7 @@ function ChevronDownIcon({ size = 14 }: { size?: number }) {
 
 function WeatherCard({ weather, cityLabel }: { weather: { status: "loading" | "success" | "error"; data: DemoWeatherResult | null }; cityLabel: string }) {
   const [expanded, setExpanded] = useState(false);
+  const fmtTemp = useTemperatureFormatter();
   // isNight נקבע רק בצד-הלקוח (לא ברנדור עצמו): שרת ה-SSR ולקוח יכולים
   // להיות באזורי-זמן שונים, כך ש-new Date().getHours() בזמן-רנדור עלול
   // להחזיר ערך שונה משני הצדדים ולגרום ל-hydration mismatch אמיתי (React
@@ -204,7 +206,7 @@ function WeatherCard({ weather, cityLabel }: { weather: { status: "loading" | "s
     <Card>
       <button type="button" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", background: "none", border: "none", padding: 0, cursor: "pointer" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <span style={{ fontSize: "32px", fontWeight: 800, color: COLOR.textPrimary }}>{weather.status === "success" ? `${Math.round(d?.temperatureC ?? 0)}°` : weather.status === "loading" ? "…" : "—"}</span>
+          <span style={{ fontSize: "32px", fontWeight: 800, color: COLOR.textPrimary }}>{weather.status === "success" ? fmtTemp(d?.temperatureC) : weather.status === "loading" ? "…" : "—"}</span>
           <WeatherIcon condition={d?.condition ?? null} isNight={isNight} size={30} />
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -214,7 +216,7 @@ function WeatherCard({ weather, cityLabel }: { weather: { status: "loading" | "s
             ) : weather.status === "success" ? (
               <>
                 <div>
-                  {d?.condition} · מרגיש כמו {Math.round(d?.feelsLikeC ?? 0)}°
+                  {d?.condition} · מרגיש כמו {fmtTemp(d?.feelsLikeC)}
                 </div>
                 <div style={{ color: COLOR.textSecondary }}>סיכוי לגשם {d?.precipitationProbabilityPercent ?? "—"}% · הקש להרחבה</div>
               </>
@@ -230,7 +232,7 @@ function WeatherCard({ weather, cityLabel }: { weather: { status: "loading" | "s
         <div style={{ marginTop: "12px", paddingTop: "12px", borderTop: `1px solid ${COLOR.border}` }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "6px", marginBottom: "10px" }}>
             {[
-              { label: "מינימום/מקסימום", value: `${Math.round(d.minTemperatureC ?? 0)}°/${Math.round(d.maxTemperatureC ?? 0)}°` },
+              { label: "מינימום/מקסימום", value: `${fmtTemp(d.minTemperatureC)}/${fmtTemp(d.maxTemperatureC)}` },
               { label: "לחות", value: d.humidityPercent != null ? `${d.humidityPercent}%` : "—" },
               { label: "רוח", value: d.windSpeedKph != null ? `${Math.round(d.windSpeedKph)} קמ"ש` : "—" },
             ].map((row) => (
@@ -252,7 +254,7 @@ function WeatherCard({ weather, cityLabel }: { weather: { status: "loading" | "s
                   <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "3px", minWidth: "48px", flexShrink: 0 }}>
                     <div style={{ fontSize: "10px", color: COLOR.textSecondary }}>{destinationHour(h.time)}</div>
                     <WeatherIcon condition={h.condition} isNight={isNight} size={20} />
-                    <div style={{ fontSize: "11px", fontWeight: 700, color: COLOR.textPrimary }}>{Math.round(h.temperatureC ?? 0)}°</div>
+                    <div style={{ fontSize: "11px", fontWeight: 700, color: COLOR.textPrimary }}>{fmtTemp(h.temperatureC)}</div>
                   </div>
                 );
               })}

@@ -20,9 +20,9 @@ interface PackingCategory {
 const SK_PACKING = "design-preview-packing-v1";
 
 const DEFAULT_CATEGORIES: PackingCategory[] = [
-  { key: "documents", label: "מסמכים", items: mk(["דרכון", "כרטיסי טיסה", "ביטוח נסיעות", "אישורי הזמנה", "רישיון נהיגה"], true) },
+  { key: "documents", label: "מסמכים", items: mk(["דרכון", "כרטיסי טיסה", "ביטוח נסיעות", "אישורי הזמנה", "רישיון נהיגה"]) },
   { key: "clothing", label: "ביגוד", items: mk(["חולצות", "מכנסיים", "תחתונים", "גרביים", "נעלי הליכה", "מעיל", "כובע", "בגד ים", "פיג'מה", "כפפות", "צעיף", "נעלי בית"]) },
-  { key: "electronics", label: "אלקטרוניקה", items: mk(["מטען טלפון", "מטען נייד", "מתאם חשמל", "אוזניות", "מצלמה", "כבל טעינה"], true) },
+  { key: "electronics", label: "אלקטרוניקה", items: mk(["מטען טלפון", "מטען נייד", "מתאם חשמל", "אוזניות", "מצלמה", "כבל טעינה"]) },
   { key: "health", label: "תרופות ובריאות", items: mk(["תרופות אישיות", "משחת שיניים", "קרם הגנה", "משקפי שמש"]) },
   { key: "custom", label: "פריטים מותאמים אישית", items: [] },
 ];

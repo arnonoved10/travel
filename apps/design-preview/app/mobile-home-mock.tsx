@@ -21,6 +21,7 @@ import { buildReminders, loadDismissedReminders, saveDismissedReminders, type Re
 import { hebrewDays, hebrewHours, hebrewMinutes } from "./map/geo-utils";
 import { DonutChart } from "./donut-chart";
 import { TripSwitcherPill } from "./trip-switcher";
+import { useTemperatureFormatter } from "./temperature";
 import { addDaysISO } from "./trip-stats";
 
 // עוטפת קריאה ל-API חיצוני בכמה ניסיונות עם השהיה עולה — ראו הערה בשימוש
@@ -1181,6 +1182,7 @@ export function MobileHomeMock() {
   // מקור יחיד למזג-האוויר, לשעון-העולם ולדגל. null = אין טיול פעיל.
   const [tripPlace, setTripPlace] = useState<TripPlace | null>(null);
   // מזג-אוויר אמיתי (Open-Meteo דרך /api/weather) למקום הזה. "none" = אין טיול פעיל.
+  const fmtTemp = useTemperatureFormatter();
   const [weather, setWeather] = useState<{ status: "loading" | "success" | "error" | "none"; data: DemoWeatherResult | null }>({ status: "loading", data: null });
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reads localStorage (trip stops) after mount to avoid an SSR hydration mismatch
@@ -2107,7 +2109,7 @@ export function MobileHomeMock() {
               <span style={{ fontSize: "10.5px", color: COLOR.textSecondary, whiteSpace: "nowrap" }}>אין טיול פעיל</span>
             ) : weather.status === "success" && weather.data ? (
               <>
-                <span style={{ fontSize: "13px", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{Math.round(weather.data.temperatureC ?? 0)}°</span>
+                <span style={{ fontSize: "13px", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{fmtTemp(weather.data.temperatureC)}</span>
                 <span style={{ fontSize: "10.5px", color: COLOR.textSecondary, whiteSpace: "nowrap" }}>{placeLabel} · {weather.data.condition}</span>
               </>
             ) : (
@@ -3326,12 +3328,12 @@ export function MobileHomeMock() {
           )}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
             {[
-              { label: "טמפרטורה", value: weather.data?.temperatureC != null ? `${Math.round(weather.data.temperatureC)}°` : "—" },
-              { label: "מרגיש כמו", value: weather.data?.feelsLikeC != null ? `${Math.round(weather.data.feelsLikeC)}°` : "—" },
+              { label: "טמפרטורה", value: fmtTemp(weather.data?.temperatureC) },
+              { label: "מרגיש כמו", value: fmtTemp(weather.data?.feelsLikeC) },
               { label: "מצב שמיים", value: weather.data?.condition ?? "—" },
               { label: "סיכוי לגשם", value: weather.data?.precipitationProbabilityPercent != null ? `${weather.data.precipitationProbabilityPercent}%` : "—" },
-              { label: "מינימום", value: weather.data?.minTemperatureC != null ? `${Math.round(weather.data.minTemperatureC)}°` : "—" },
-              { label: "מקסימום", value: weather.data?.maxTemperatureC != null ? `${Math.round(weather.data.maxTemperatureC)}°` : "—" },
+              { label: "מינימום", value: fmtTemp(weather.data?.minTemperatureC) },
+              { label: "מקסימום", value: fmtTemp(weather.data?.maxTemperatureC) },
             ].map((row) => (
               <div key={row.label} style={{ background: "#0e1930", border: `1px solid ${COLOR.cardBorder}`, borderRadius: "12px", padding: "10px" }}>
                 <div style={{ fontSize: "11px", color: COLOR.textMuted }}>{row.label}</div>

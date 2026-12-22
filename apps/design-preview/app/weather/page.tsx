@@ -9,11 +9,14 @@ import { tripPlaceFor } from "../trip-place";
 import { activeTrip } from "../trips-data";
 import { loadStops } from "../trip-content";
 import { today } from "../wallet-data";
+import { formatTemperature, useTemperatureUnit, type TemperatureUnit } from "../temperature";
 
 /** מסך "מזג אוויר והתראות" (25) — מזג-אוויר אמיתי (Open-Meteo) למקום של
  * הטיול הפעיל היום, והתראות שנגזרות מהתחזית עצמה (חום/גשם/רוח). */
 
 export default function WeatherScreen() {
+  const tempUnit = useTemperatureUnit();
+  const fmtTemp = (c: number | null | undefined) => formatTemperature(c, tempUnit);
   const [weather, setWeather] = useState<{ status: "loading" | "success" | "error" | "none"; data: DemoWeatherResult | null }>({ status: "loading", data: null });
   const [placeLabel, setPlaceLabel] = useState<string | null>(null);
 
@@ -36,7 +39,7 @@ export default function WeatherScreen() {
       cancelled = true;
     };
   }, []);
-  const alerts = weatherAlerts(weather.data);
+  const alerts = weatherAlerts(weather.data, tempUnit);
 
   return (
     <ScreenShell>
@@ -44,7 +47,7 @@ export default function WeatherScreen() {
 
       <Card style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div>
-          <div style={{ fontSize: "34px", fontWeight: 700, color: COLOR.textPrimary }}>{weather.data?.temperatureC != null ? `${Math.round(weather.data.temperatureC)}°` : "—"}</div>
+          <div style={{ fontSize: "34px", fontWeight: 700, color: COLOR.textPrimary }}>{fmtTemp(weather.data?.temperatureC)}</div>
           <div style={{ fontSize: "12px", color: COLOR.textSecondary }}>{weather.data?.condition ?? (weather.status === "loading" ? "טוען..." : weather.status === "none" ? "צרו טיול כדי לראות מזג אוויר ביעד" : "לא ניתן לאתר את מזג האוויר ביעד")}</div>
         </div>
         <WeatherSunIcon size={48} />
@@ -53,7 +56,7 @@ export default function WeatherScreen() {
       <div style={{ display: "flex", gap: SPACE.sm }}>
         <MiniStat icon={<DropletIcon />} label="לחות" value={weather.data?.humidityPercent != null ? `${weather.data.humidityPercent}%` : "—"} />
         <MiniStat icon={<WindIcon />} label="רוח" value={weather.data?.windSpeedKph != null ? `${Math.round(weather.data.windSpeedKph)} קמ"ש` : "—"} />
-        <MiniStat icon={<ThermometerIcon />} label="מרגיש כמו" value={weather.data?.feelsLikeC != null ? `${Math.round(weather.data.feelsLikeC)}°` : "—"} />
+        <MiniStat icon={<ThermometerIcon />} label="מרגיש כמו" value={fmtTemp(weather.data?.feelsLikeC)} />
       </div>
 
       {weather.data?.hourly?.length ? (
@@ -61,7 +64,7 @@ export default function WeatherScreen() {
           {weather.data.hourly.map((h) => (
             <div key={h.time} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px", flexShrink: 0 }}>
               <span style={{ fontSize: "10.5px", color: COLOR.textSecondary }}>{destinationHour(h.time)}</span>
-              <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary }}>{h.temperatureC != null ? `${Math.round(h.temperatureC)}°` : "—"}</span>
+              <span style={{ fontSize: "13px", fontWeight: 700, color: COLOR.textPrimary }}>{fmtTemp(h.temperatureC)}</span>
             </div>
           ))}
         </div>
@@ -96,13 +99,13 @@ function MiniStat({ icon, label, value }: { icon: React.ReactNode; label: string
 }
 
 /** התראות שנגזרות מהתחזית האמיתית של היום — לא טקסט קבוע. */
-function weatherAlerts(d: DemoWeatherResult | null): string[] {
+function weatherAlerts(d: DemoWeatherResult | null, unit: TemperatureUnit): string[] {
   if (!d) return [];
   const out: string[] = [];
   const max = d.maxTemperatureC ?? d.temperatureC;
-  if (max != null && max >= 35) out.push(`חום קיצוני — עד ${Math.round(max)}° היום`);
+  if (max != null && max >= 35) out.push(`חום קיצוני — עד ${formatTemperature(max, unit)} היום`);
   const min = d.minTemperatureC ?? d.temperatureC;
-  if (min != null && min <= 0) out.push(`קרה — עד ${Math.round(min)}° היום`);
+  if (min != null && min <= 0) out.push(`קרה — עד ${formatTemperature(min, unit)} היום`);
   if ((d.precipitationProbabilityPercent ?? 0) >= 60) out.push(`סיכוי גבוה לגשם (${d.precipitationProbabilityPercent}%)`);
   if ((d.windSpeedKph ?? 0) >= 50) out.push(`רוח חזקה (${Math.round(d.windSpeedKph ?? 0)} קמ"ש)`);
   return out;

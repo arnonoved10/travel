@@ -166,7 +166,7 @@ function InfoRow({ label, value, emptyLabel = "לא הוזן", last }: { label: 
   return (
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: SPACE.sm, padding: "8px 0", borderBottom: last ? "none" : `1px solid ${COLOR.border}` }}>
       <span style={{ fontSize: "12.5px", color: COLOR.textSecondary }}>{label}</span>
-      <span style={{ fontSize: "13px", fontWeight: 700, color: value ? COLOR.textPrimary : COLOR.textSecondary, textAlign: "end" }}>{value || emptyLabel}</span>
+      <span style={{ fontSize: "13px", fontWeight: 700, color: value ? COLOR.textPrimary : COLOR.textSecondary, textAlign: "end", minWidth: 0 }}>{value || emptyLabel}</span>
     </div>
   );
 }

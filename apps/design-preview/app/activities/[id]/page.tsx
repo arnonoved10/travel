@@ -70,7 +70,7 @@ export default function ActivityDetailsScreen() {
       {activity.location ? (
         <Card style={{ display: "flex", alignItems: "flex-start", gap: SPACE.sm }}>
           <PinIcon />
-          <span style={{ fontSize: "12.5px", color: COLOR.textPrimary }}>{activity.location}</span>
+          <span style={{ fontSize: "12.5px", color: COLOR.textPrimary, minWidth: 0 }}>{activity.location}</span>
         </Card>
       ) : null}
 

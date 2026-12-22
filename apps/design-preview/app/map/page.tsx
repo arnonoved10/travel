@@ -34,6 +34,7 @@ import { nextId, nowTime, today, categoryColor } from "../wallet-data";
 import { fetchWeather, destinationTime } from "../weather-client";
 import { MapStopEditSheet as StopEditSheet } from "./stop-edit-sheet";
 import { TripSwitcherPill } from "../trip-switcher";
+import { useTemperatureFormatter } from "../temperature";
 import type { MapPoint3D } from "./maplibre-map-inner";
 import { haversineKm, totalRouteKm, estimatedMinutesForKm, formatKm, formatMinutes, type LatLon } from "./geo-utils";
 import { loadDayRoutePrefs, saveDayRoutePrefs, setPointPriority, loadRouteVersions, saveRouteVersion, deleteRouteVersion, type PointPriority } from "./route-planning";
@@ -252,6 +253,7 @@ export default function MapPreviewScreen() {
   const [savingVersion, setSavingVersion] = useState(false);
   const saveVersionDialogRef = useDialog(() => setSavingVersion(false), savingVersion);
   const [versionLabel, setVersionLabel] = useState("");
+  const fmtTemp = useTemperatureFormatter();
   const [weather, setWeather] = useState<{ status: "idle" | "loading" | "success" | "error"; data: Awaited<ReturnType<typeof fetchWeather>> }>({ status: "idle", data: null });
 
   const [scopedTripId] = useState(() => currentScopeTripId());
@@ -950,12 +952,12 @@ export default function MapPreviewScreen() {
       {viewMode === "recommendations" ? (
         <div style={{ display: "flex", gap: "6px", overflowX: "auto", padding: "0 16px 8px", flexShrink: 0 }}>
           {(Object.keys(POI_CATEGORY_LABEL) as (keyof typeof POI_CATEGORY_LABEL)[]).map((cat) => (
-            <button key={cat} type="button" onClick={() => toggleCategory(cat)} style={filterChipStyle(activeCategories.has(cat), POI_CATEGORY_COLOR[cat])}>
+            <button key={cat} type="button" aria-pressed={activeCategories.has(cat)} onClick={() => toggleCategory(cat)} style={filterChipStyle(activeCategories.has(cat), POI_CATEGORY_COLOR[cat])}>
               <span aria-hidden style={{ marginInlineEnd: "4px" }}>{POI_CATEGORY_ICON[cat]}</span>{POI_CATEGORY_LABEL[cat]}
             </button>
           ))}
           {(Object.keys(UTILITY_CATEGORY_LABEL) as UtilityPlaceCategory[]).map((cat) => (
-            <button key={cat} type="button" onClick={() => toggleCategory(cat)} style={filterChipStyle(activeCategories.has(cat), UTILITY_CATEGORY_COLOR[cat])}>
+            <button key={cat} type="button" aria-pressed={activeCategories.has(cat)} onClick={() => toggleCategory(cat)} style={filterChipStyle(activeCategories.has(cat), UTILITY_CATEGORY_COLOR[cat])}>
               <span aria-hidden style={{ marginInlineEnd: "4px" }}>{UTILITY_CATEGORY_ICON[cat]}</span>{UTILITY_CATEGORY_LABEL[cat]}
             </button>
           ))}
@@ -1009,12 +1011,12 @@ export default function MapPreviewScreen() {
       {filterPanelOpen && viewMode !== "recommendations" ? (
         <div style={{ display: "flex", gap: "6px", overflowX: "auto", padding: "8px 16px 0", flexShrink: 0 }}>
           {(Object.keys(POI_CATEGORY_LABEL) as (keyof typeof POI_CATEGORY_LABEL)[]).map((cat) => (
-            <button key={cat} type="button" onClick={() => toggleCategory(cat)} style={filterChipStyle(activeCategories.has(cat), POI_CATEGORY_COLOR[cat])}>
+            <button key={cat} type="button" aria-pressed={activeCategories.has(cat)} onClick={() => toggleCategory(cat)} style={filterChipStyle(activeCategories.has(cat), POI_CATEGORY_COLOR[cat])}>
               <span aria-hidden style={{ marginInlineEnd: "4px" }}>{POI_CATEGORY_ICON[cat]}</span>{POI_CATEGORY_LABEL[cat]}
             </button>
           ))}
           {(Object.keys(UTILITY_CATEGORY_LABEL) as UtilityPlaceCategory[]).map((cat) => (
-            <button key={cat} type="button" onClick={() => toggleCategory(cat)} style={filterChipStyle(activeCategories.has(cat), UTILITY_CATEGORY_COLOR[cat])}>
+            <button key={cat} type="button" aria-pressed={activeCategories.has(cat)} onClick={() => toggleCategory(cat)} style={filterChipStyle(activeCategories.has(cat), UTILITY_CATEGORY_COLOR[cat])}>
               <span aria-hidden style={{ marginInlineEnd: "4px" }}>{UTILITY_CATEGORY_ICON[cat]}</span>{UTILITY_CATEGORY_LABEL[cat]}
             </button>
           ))}
@@ -1140,7 +1142,7 @@ export default function MapPreviewScreen() {
             <span style={{ color: COLOR.textSecondary }}>טוען מזג-אוויר אמיתי...</span>
           ) : weather.status === "success" && weather.data ? (
             <>
-              <span style={{ fontWeight: 800, color: "#fff" }}>{Math.round(weather.data.temperatureC ?? 0)}°</span>
+              <span style={{ fontWeight: 800, color: "#fff" }}>{fmtTemp(weather.data.temperatureC)}</span>
               <span style={{ color: COLOR.textSecondary }}>{weather.data.condition}</span>
               {weather.data.sunset ? <span style={{ color: COLOR.textMuted }}>· שקיעה {destinationTime(weather.data.sunset)}</span> : null}
               <span style={{ color: COLOR.textMuted, marginInlineStart: "auto" }}>Open-Meteo</span>

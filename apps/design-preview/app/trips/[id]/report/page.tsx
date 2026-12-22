@@ -151,7 +151,7 @@ export default function TripReportScreen() {
                     <div style={{ display: "flex", alignItems: "baseline", gap: SPACE.sm, flexWrap: "wrap" }}>
                       <span style={{ fontSize: "13px", fontWeight: 800, color: COLOR.textPrimary }}>{outside ? "מחוץ לתאריכי הטיול" : `יום ${i + 1}`}</span>
                       <span style={{ fontSize: "12px", color: COLOR.textSecondary }}>{fmtDate(date, false)}</span>
-                      {stop ? <span style={{ fontSize: "12px", color: COLOR.textPrimary }}>· {stop.city}{stop.hotel ? ` (לינה: ${stop.hotel})` : ""}</span> : null}
+                      {stop ? <span style={{ fontSize: "12px", color: COLOR.textPrimary, minWidth: 0 }}>· {stop.city}{stop.hotel ? ` (לינה: ${stop.hotel})` : ""}</span> : null}
                     </div>
                     {dayActs.length > 0 ? (
                       <ul style={{ margin: "4px 0 0", paddingInlineStart: "18px", fontSize: "12.5px", color: COLOR.textPrimary }}>
