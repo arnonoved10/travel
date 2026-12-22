@@ -13,21 +13,23 @@ function parse(policy: string): Map<string, string[]> {
 
 const SUPABASE = "https://abcdefghijklmnop.supabase.co";
 
-describe("Content-Security-Policy (Report-Only)", () => {
-  it("נשלחת ככותרת Report-Only בלבד — לא ככותרת אוכפת", async () => {
+describe("Content-Security-Policy (אכיפה)", () => {
+  it("נשלחת ככותרת אוכפת — לא במצב דיווח בלבד", async () => {
     const rules = await nextConfig.headers!();
     const keys = rules.flatMap((rule) => rule.headers.map((h) => h.key));
-    expect(keys).toContain("Content-Security-Policy-Report-Only");
-    expect(keys).not.toContain("Content-Security-Policy");
-    const all = rules.find((rule) => rule.source === "/:path*");
-    expect(all?.headers.some((h) => h.key === "Content-Security-Policy-Report-Only")).toBe(true);
+    expect(keys).toContain("Content-Security-Policy");
+    expect(keys).not.toContain("Content-Security-Policy-Report-Only");
+  });
+
+  it("שדרוג ל-https רק באתר החי", () => {
+    expect(parse(buildContentSecurityPolicy({ supabaseUrl: SUPABASE, isDev: false, upgradeInsecure: true })).has("upgrade-insecure-requests")).toBe(true);
+    expect(parse(buildContentSecurityPolicy({ supabaseUrl: SUPABASE, isDev: false })).has("upgrade-insecure-requests")).toBe(false);
   });
 
   it("כוללת את הנחיות ההגנה העיקריות", () => {
     const csp = parse(buildContentSecurityPolicy({ supabaseUrl: SUPABASE, isDev: false }));
     expect(csp.get("default-src")).toEqual(["'self'"]);
-    // במצב Report-Only מתעלמים ממנו (ספארי אף רושם שגיאה) — ההגנה ב-X-Frame-Options.
-    expect(csp.has("frame-ancestors")).toBe(false);
+    expect(csp.get("frame-ancestors")).toEqual(["'none'"]);
     expect(csp.get("object-src")).toEqual(["'none'"]);
     expect(csp.get("base-uri")).toEqual(["'self'"]);
     expect(csp.get("form-action")).toEqual(["'self'"]);

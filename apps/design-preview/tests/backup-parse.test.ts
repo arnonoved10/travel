@@ -141,3 +141,12 @@ describe("isValidISODate", () => {
     expect(isValidISODate("")).toBe(false);
   });
 });
+
+describe("parseBackupJSON — קבלות רק מתוך הקובץ (אבטחה)", () => {
+  it("קבלה שמפנה לכתובת רשת = רשומה פגומה, והקובץ לא נטען", () => {
+    const r = parseBackupJSON(backup({ receipts: { a: "data:image/png;base64,AAAA", b: "https://evil.example/x.png" } }));
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.reason).toBe("invalid-records");
+  });
+});

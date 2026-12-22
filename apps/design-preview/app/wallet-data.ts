@@ -675,12 +675,16 @@ export function parseBackupJSON(raw: string): BackupParseResult {
       invalidCount += 1;
       invalidSections.push("receipts");
     } else {
-      const bad = Object.values(p.receipts).filter((v) => typeof v !== "string").length;
+      // רק תמונה/PDF שמוטמעים בקובץ עצמו (data:). כתובת חיצונית (https://...)
+      // הייתה נטענת מהשרת של מי שיצר את הקובץ — פיקסל מעקב — ולכן נדחית.
+      const entries = Object.entries(p.receipts);
+      const good = entries.filter((e): e is [string, string] => typeof e[1] === "string" && SAFE_RECEIPT_DATA_URL.test(e[1]));
+      const bad = entries.length - good.length;
       if (bad > 0) {
         invalidCount += bad;
         invalidSections.push("receipts");
       }
-      receipts = p.receipts as Record<string, string>;
+      receipts = Object.fromEntries(good);
     }
   }
   // תקציב: null/חסר = אין תקציב. קיים אבל עם סכום לא-מספרי = פגום.
@@ -727,6 +731,9 @@ export function parseBackupJSON(raw: string): BackupParseResult {
   };
 }
 
+/** תמונת קבלה בגיבוי: רק data URL של תמונה או PDF (לא כתובת רשת). */
+export const SAFE_RECEIPT_DATA_URL = /^data:(image\/(png|jpe?g|webp|gif|heic|heif)|application\/pdf);base64,/i;
+
 /** "סכום" = סכום ההוצאה המלא; "החלק שלי" = myShareOf (ר' split-logic.ts);
  * "שילם/ה" = מי ששילם בפועל (שתי העמודות נוספו בסוף, כדי לא להזיז עמודות קיימות). companions אופציונלי — בלעדיו שם-שותף מוצג
  * כ"שותף". */
@@ -739,7 +746,15 @@ export function buildExpenseReportCSV(expenses: Expense[], cards: CreditCardInfo
     const payerName = paidByMe ? "אני" : companions.find((c) => c.id === payer)?.name ?? "שותף";
     rows.push([e.date, e.time ?? "", e.title, e.category, e.currency, String(e.amount), e.tipAmount ? String(e.tipAmount) : "", paidByMe ? PAYMENT_METHOD_LABEL[e.paymentMethod] : "", card ? `${card.nickname} (${card.last4})` : "", e.merchant ?? "", String(myShareOf(e)), payerName]);
   }
-  return rows.map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
+  return rows.map((r) => r.map((cell) => `"${csvSafeText(String(cell)).replace(/"/g, '""')}"`).join(",")).join("\n");
+}
+
+/** הגנה מהזרקת נוסחאות: טקסט שמתחיל ב-= + - @ (או טאב/שורה חדשה) יפעל בגיליון
+ * כנוסחה — למשל שם בית עסק שהגיע מזיהוי קבלה או מקובץ גיבוי. מוסיפים גרש
+ * בהתחלה כדי שיוצג כטקסט. מספרים (כמו -12.5) נשארים מספרים. */
+export function csvSafeText(cell: string): string {
+  if (/^[=+\-@\t\r]/.test(cell) && !/^-?\d+(\.\d+)?$/.test(cell)) return "'" + cell;
+  return cell;
 }
 
 /** קורא ישירות מ-localStorage בלי React state — בשימוש ממסך "עוד" (שאינו

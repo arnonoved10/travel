@@ -1,7 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { readSupabasePublishableKey, readSupabaseUrl } from "./lib/supabase/env";
-import { sessionEndedByRememberChoice } from "./lib/remember-me";
+import { rememberIsOff, sessionEndedByRememberChoice, sessionScopedCookieOptions } from "./lib/remember-me";
 
 // מסכי ההתחברות: פתוחים בלי משתמש, ומשתמש מחובר מופנה מהם לדף הבית.
 const AUTH_PATHS = ["/login", "/register", "/forgot-password"];
@@ -62,8 +62,10 @@ export async function proxy(request: NextRequest) {
           request.cookies.set(name, value);
         }
         response = NextResponse.next({ request });
+        // "זכור אותי" לא סומן — עוגיות ההתחברות בלי תוקף (נמחקות בסגירת הדפדפן).
+        const off = rememberIsOff((n) => request.cookies.get(n)?.value);
         for (const { name, value, options } of cookiesToSet) {
-          response.cookies.set(name, value, options);
+          response.cookies.set(name, value, sessionScopedCookieOptions(options, off, value));
         }
       },
     },
@@ -120,6 +122,8 @@ export const config = {
   matcher: [
     // כל בקשה חוץ מקבצים סטטיים, ה-manifest וה-service worker — אלה חייבים
     // להישאר פתוחים אחרת ה-PWA לא נטען כלל במסך ההתחברות.
-    "/((?!_next/static|_next/image|favicon.ico|manifest.json|sw.js|workbox-|icons/|vendor/|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|woff2?)$).*)",
+    // סיומות תמונה מדולגות רק לקבצים בשורש האתר (אייקונים) ובתיקיית photos/ —
+    // לא בכל נתיב, אחרת /trips/x.png היה מגיע לדף בלי בדיקת התחברות.
+    "/((?!_next/static|_next/image|favicon.ico|manifest.json|sw.js|workbox-|icons/|vendor/|photos/|[^/]+\\.(?:png|jpg|jpeg|gif|svg|webp|ico|woff2?)$).*)",
   ],
 };

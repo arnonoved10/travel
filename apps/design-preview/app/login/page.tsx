@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client-eager";
 import { COLOR, FONT, SPACE, RADIUS, Card, Field, PrimaryButton, ScreenShell } from "../design-system";
-import { PasswordField, authInputStyle } from "../auth-fields";
+import { PasswordField, authInputStyle, friendlyAuthError } from "../auth-fields";
 import { safeInternalPath } from "../safe-redirect";
 import { LegalLinks } from "../legal-links";
 import { applyRememberChoice } from "@/lib/remember-me";
@@ -26,6 +26,8 @@ function LoginForm() {
     setIsSubmitting(true);
 
     try {
+      // הבחירה נשמרת לפני הכניסה — כך עוגיות ההתחברות נכתבות מראש לפי "זכור אותי".
+      applyRememberChoice(remember);
       const supabase = createSupabaseBrowserClient();
       const { error } = await supabase.auth.signInWithPassword({ email, password });
 
@@ -42,8 +44,6 @@ function LoginForm() {
         return;
       }
 
-      applyRememberChoice(remember);
-
       // next נשמר ע"י ה-proxy כשהוא חסם ניסיון כניסה למסך מוגן. נקרא
       // מ-window ולא ב-useSearchParams במכוון: ה-hook הזה מכריח את כל
       // הטופס לרינדור בצד-לקוח, והמסך היה מגיע ריק מהשרת עד שה-JS נטען.
@@ -51,7 +51,7 @@ function LoginForm() {
       router.push(safeInternalPath(new URLSearchParams(window.location.search).get("next")));
       router.refresh();
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "שגיאה לא צפויה בהתחברות");
+      setErrorMessage(friendlyAuthError(error));
     } finally {
       setIsSubmitting(false);
     }

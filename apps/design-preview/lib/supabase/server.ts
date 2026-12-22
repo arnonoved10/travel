@@ -1,6 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { getSupabasePublishableKey, getSupabaseUrl } from "./env";
+import { rememberIsOff, sessionScopedCookieOptions } from "../remember-me";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
@@ -16,8 +17,9 @@ export async function createSupabaseServerClient() {
       },
       setAll(cookiesToSet: CookieToSet[]) {
         try {
+          const off = rememberIsOff((n) => cookieStore.get(n)?.value);
           for (const { name, value, options } of cookiesToSet) {
-            cookieStore.set(name, value, options);
+            cookieStore.set(name, value, sessionScopedCookieOptions(options, off, value));
           }
         } catch {
           // נקרא גם מ-Server Component, שם אסור לכתוב עוגיות. תקין —

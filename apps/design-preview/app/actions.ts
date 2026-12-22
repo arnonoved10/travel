@@ -7,6 +7,8 @@
 // הקשור ל-Prisma/DB דרך ה-barrel של data-layer.
 import { boiFrankfurterCurrencyRateProvider } from "../lib/providers/boi-frankfurter-provider";
 import { getOcrProvider } from "../lib/ocr/get-ocr-provider";
+import { isClaudeOcrConfigured } from "../lib/ocr/config";
+import { takeAiOcrQuota } from "../lib/ocr/ai-quota";
 import { getAuthorizedUserId, isUserRateLimited } from "../lib/auth-guard";
 import {
   MAX_GEOCODE_QUERY_LENGTH,
@@ -90,7 +92,10 @@ export async function runDemoReceiptOcrAction(imageBase64: string, mimeType: str
     return { ok: false, error: "הגעת למגבלת הסריקות היומית. נסו שוב מחר.", fields: [] };
   }
   try {
-    const provider = getOcrProvider(allowExternalAi === true);
+    // זיהוי חכם רק אם המשתמש הסכים, השירות מוגדר, ונשארה מכסה יומית (נספרת
+    // במסד הנתונים). אחרת — הזיהוי החינמי בשרת, בלי שהקבלה יוצאת החוצה.
+    const wantsAi = allowExternalAi === true && isClaudeOcrConfigured();
+    const provider = getOcrProvider(wantsAi && (await takeAiOcrQuota()));
     const result = await provider.extractFields({ imageBase64, mimeType: input.mimeType });
     return { ok: result.ok, error: result.error, providerName: provider.name, fields: result.fields };
   } catch {

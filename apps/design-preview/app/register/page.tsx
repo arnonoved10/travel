@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client-eager";
 import { AppLogo, COLOR, FONT, SPACE, RADIUS, Card, Field, PrimaryButton, ScreenShell } from "../design-system";
-import { PasswordField, authInputStyle } from "../auth-fields";
+import { PasswordField, authInputStyle, friendlyAuthError } from "../auth-fields";
 import { LegalLinks } from "../legal-links";
 
 export default function RegisterScreen() {
@@ -50,7 +50,9 @@ export default function RegisterScreen() {
 
       if (error) {
         if (error.message === "User already registered") {
-          setErrorMessage("כתובת המייל הזו כבר רשומה. אפשר להתחבר איתה.");
+          // נוסח שלא מאשר במפורש שהכתובת רשומה (לא חושפים מי משתמש באפליקציה).
+          // עם אישור-מייל פעיל ב-Supabase השגיאה הזו לא מגיעה בכלל.
+          setErrorMessage("לא ניתן להשלים את ההרשמה עם הכתובת הזו. אם כבר נרשמתם — התחברו, או השתמשו ב'שכחתי סיסמה'.");
         } else if (error.message.includes("Password should be at least")) {
           setErrorMessage("הסיסמה קצרה מדי — נדרשים לפחות 6 תווים.");
         } else {
@@ -73,7 +75,7 @@ export default function RegisterScreen() {
       setPassword("");
       setConfirmPassword("");
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "שגיאה לא צפויה בהרשמה");
+      setErrorMessage(friendlyAuthError(error));
     } finally {
       setIsSubmitting(false);
     }

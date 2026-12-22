@@ -38,6 +38,23 @@ export async function seedTrip(page: Page): Promise<void> {
   }, data);
 }
 
+/**
+ * ממתין עד ש-React "התעורר" על השדה (hydration). בספארי, הקלדה לפני כן
+ * מתאפסת כשהדף מתעורר — והטופס נשלח עם שדה ריק. networkidle לבדו לא מספיק
+ * כשהמחשב עמוס. React מצמיד לכל אלמנט שהוא מנהל מאפיין שמתחיל ב-__react.
+ */
+export async function waitForHydration(page: Page, selector = "main input, main button"): Promise<void> {
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.waitForFunction(
+    (sel) => {
+      const el = document.querySelector(sel);
+      return !!el && Object.keys(el).some((k) => k.startsWith("__react"));
+    },
+    selector,
+    { timeout: 20_000 },
+  );
+}
+
 /** אוסף שגיאות JavaScript בדף — כל בדיקה מוודאת בסוף שאין. */
 export function collectErrors(page: Page): string[] {
   const errors: string[] = [];

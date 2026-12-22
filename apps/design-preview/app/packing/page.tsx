@@ -121,6 +121,14 @@ export default function PackingListScreen() {
 
       <div style={{ display: "flex", gap: SPACE.sm }}>
         <input
+          // Enter (או "Go" במקלדת הנייד) מוסיף את הפריט, כמו הכפתור.
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              addCustom();
+            }
+          }}
+          enterKeyHint="done"
           value={newItem}
           onChange={(e) => {
             setNewItem(e.target.value);

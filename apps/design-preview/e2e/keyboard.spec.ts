@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { seedTrip } from "./helpers";
+import { seedTrip, waitForHydration } from "./helpers";
 
 /** חלון קופץ במקלדת: הפוקוס נכנס לחלון, Tab נשאר בתוכו, Escape סוגר והפוקוס חוזר לכפתור שפתח. */
 test("חלון בחירת מטבע נשלט במקלדת", async ({ page }) => {
@@ -103,4 +103,16 @@ test("מסך עוד: שורות הניווט הן קישורים", async ({ page
   await link.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/currencies$/);
+});
+
+/** צ'קליסט אריזה: Enter בשדה "פריט חדש" מוסיף את הפריט. */
+test("אריזה: Enter מוסיף פריט", async ({ page }) => {
+  await seedTrip(page);
+  await page.goto("/packing");
+  await waitForHydration(page);
+  const input = page.getByRole("textbox", { name: "פריט חדש" });
+  await input.fill("מטען נייד לבדיקה");
+  await input.press("Enter");
+  await expect(page.getByText("מטען נייד לבדיקה")).toBeVisible();
+  await expect(input).toHaveValue("");
 });

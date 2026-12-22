@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client-eager";
 import { readSupabasePublishableKey, readSupabaseUrl } from "@/lib/supabase/env";
 import { COLOR, FONT, SPACE, RADIUS, Card, PrimaryButton, ScreenShell } from "../design-system";
-import { PasswordField } from "../auth-fields";
+import { PasswordField, friendlyAuthError } from "../auth-fields";
 
 type Phase = "checking" | "ready" | "invalid" | "done";
 
@@ -20,6 +20,13 @@ function linkErrorFromUrl(): string | null {
   if (!code && !err) return null;
   if (code === "otp_expired") return "הקישור פג תוקף או שכבר נעשה בו שימוש.";
   return "הקישור אינו תקין.";
+}
+
+/** האם הדף נפתח מקישור השחזור (קוד PKCE בכתובת, או אסימון שחזור ב-#). נקרא לפני יצירת הלקוח, שמוחק את הקוד מהכתובת. */
+function hasRecoveryCodeInUrl(): boolean {
+  const params = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  return params.has("code") || params.get("type") === "recovery" || hash.get("type") === "recovery";
 }
 
 /**
@@ -42,7 +49,11 @@ export default function ResetPasswordScreen() {
       // קישור שפג/נוצל — Supabase כבר אמר לנו בכתובת; אין מה לבדוק מולו.
       // בלי חיבור לענן מוגדר אין session אפשרי בכלל.
       const urlError = linkErrorFromUrl();
-      if (urlError || !readSupabaseUrl() || !readSupabasePublishableKey()) {
+      // הטופס נפתח רק מקישור השחזור שבמייל (קוד בכתובת) — לא לכל מי שמחובר.
+      // אחרת מי שיושב מול מחשב מחובר (או גנב עוגייה) היה קובע סיסמה משלו
+      // בלי לדעת את הסיסמה הנוכחית ומשתלט על החשבון.
+      const fromRecoveryLink = hasRecoveryCodeInUrl();
+      if (urlError || !fromRecoveryLink || !readSupabaseUrl() || !readSupabasePublishableKey()) {
         setInvalidReason(urlError);
         setPhase("invalid");
         return;
@@ -80,11 +91,13 @@ export default function ResetPasswordScreen() {
         else setErrorMessage(error.message);
         return;
       }
+      // ניתוק כל שאר המכשירים — אם מישהו אחר החזיק בחשבון, הוא בחוץ.
+      await createSupabaseBrowserClient().auth.signOut({ scope: "others" }).catch(() => undefined);
       setPhase("done");
       setPassword("");
       setConfirmPassword("");
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "שגיאה לא צפויה בעדכון הסיסמה");
+      setErrorMessage(friendlyAuthError(error));
     } finally {
       setIsSubmitting(false);
     }

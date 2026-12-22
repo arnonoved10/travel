@@ -5,7 +5,7 @@ import type { FormEvent } from "react";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client-eager";
 import { COLOR, FONT, SPACE, RADIUS, Card, Field, PrimaryButton, ScreenShell } from "../design-system";
-import { authInputStyle } from "../auth-fields";
+import { authInputStyle, friendlyAuthError } from "../auth-fields";
 import { LegalLinks } from "../legal-links";
 
 /**
@@ -40,7 +40,7 @@ export default function ForgotPasswordScreen() {
       }
       setSent(true);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "שגיאה לא צפויה בשליחת המייל");
+      setErrorMessage(friendlyAuthError(error));
     } finally {
       setIsSubmitting(false);
     }

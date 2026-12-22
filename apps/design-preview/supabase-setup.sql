@@ -292,7 +292,8 @@ declare
   trip_scoped_tables text[] := array[
     'dp_wallet_settings', 'dp_wallet_balances', 'dp_wallet_cards',
     'dp_wallet_expenses', 'dp_wallet_additions', 'dp_wallet_conversions',
-    'dp_wallet_deposits', 'dp_trip_stops', 'dp_trip_activities', 'dp_bookings'
+    'dp_wallet_deposits', 'dp_trip_stops', 'dp_trip_activities', 'dp_bookings',
+    'dp_packing_lists', 'dp_tracker_lists'
   ];
   global_tables text[] := array[
     'dp_trips', 'dp_documents', 'dp_profile', 'dp_settings', 'dp_custom_categories', 'dp_import_log'
@@ -431,6 +432,8 @@ begin
     new.is_default := false;
     return new;
   end if;
+  -- נעילה למשתמש — כתיבות מקבילות לא יעברו יחד את המכסה (כמו במכסת השיתופים).
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('dp_user_kv_quota:' || new.user_id::text));
   select count(*), coalesce(sum(octet_length(coalesce(k.value::text, ''))), 0)
     into v_keys, v_bytes
   from public.dp_user_kv as k
@@ -637,6 +640,14 @@ begin
   if uid is null then
     raise exception 'not signed in' using errcode = '42501';
   end if;
+  -- אימות מחדש: נדרשת כניסה בסיסמה ב-10 הדקות האחרונות (amr נשמר גם
+  -- ברענון אסימון, כך שעוגייה גנובה ישנה לא מספיקה כדי למחוק את החשבון).
+  if not exists (
+    select 1 from pg_catalog.jsonb_array_elements(coalesce((select auth.jwt()) -> 'amr', '[]'::jsonb)) as a(v)
+    where (a.v ->> 'timestamp')::bigint > extract(epoch from pg_catalog.now())::bigint - 600
+  ) then
+    raise exception 'reauthentication required' using errcode = '42501';
+  end if;
   delete from auth.users where id = uid;
 end;
 $$;
@@ -647,3 +658,49 @@ grant execute on function public.dp_delete_my_account() to authenticated;
 -- ############################################################################
 -- סוף חלק ב'.
 -- ############################################################################
+
+-- ============================== dp_ai_usage ==============================
+-- מכסה יומית לזיהוי קבלות חכם (שירות בתשלום לפי שימוש). נספרת כאן ולא בזיכרון
+-- השרת — כדי שתחזיק גם כשיש כמה מופעי שרת ואחרי הפעלה מחדש. מכסה לכל משתמש
+-- וגם מכסה כוללת לכל המשתמשים יחד (הגנה על החשבונית מפני חשבונות רבים).
+-- אין שום הרשאת גישה ישירה לטבלה — רק דרך הפונקציה, שפועלת על auth.uid().
+create table if not exists public.dp_ai_usage (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day date not null,
+  calls integer not null default 0,
+  primary key (user_id, day)
+);
+alter table public.dp_ai_usage enable row level security;
+revoke all on public.dp_ai_usage from public, anon, authenticated;
+
+create or replace function public.dp_ai_quota_take(p_user_limit integer, p_global_limit integer)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := (select auth.uid());
+  today date := (pg_catalog.now() at time zone 'utc')::date;
+  used integer;
+  total integer;
+begin
+  if uid is null then
+    return false;
+  end if;
+  -- נעילה ליום — שתי סריקות במקביל לא יעברו יחד את המכסה.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('dp_ai_quota:' || today::text));
+  select coalesce(sum(calls), 0) into total from public.dp_ai_usage where day = today;
+  select calls into used from public.dp_ai_usage where user_id = uid and day = today;
+  -- התקרות קבועות כאן: גם קריאה ישירה עם מספרים גדולים לא עוקפת אותן.
+  if coalesce(used, 0) >= least(p_user_limit, 50) or total >= least(p_global_limit, 2000) then
+    return false;
+  end if;
+  insert into public.dp_ai_usage (user_id, day, calls) values (uid, today, 1)
+    on conflict (user_id, day) do update set calls = public.dp_ai_usage.calls + 1;
+  return true;
+end;
+$$;
+
+revoke all on function public.dp_ai_quota_take(integer, integer) from public, anon;
+grant execute on function public.dp_ai_quota_take(integer, integer) to authenticated;

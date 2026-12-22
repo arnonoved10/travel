@@ -83,3 +83,15 @@ export function PasswordField({
     </Field>
   );
 }
+
+/**
+ * הודעה ידידותית לשגיאה לא צפויה במסכי ההתחברות — בלי הודעות טכניות למפתחים
+ * (למשל "NEXT_PUBLIC_SUPABASE_URL חסר") או "Failed to fetch" באנגלית.
+ * הפרטים המלאים נרשמים בקונסול לצורך תיקון.
+ */
+export function friendlyAuthError(error: unknown): string {
+  console.warn("[auth] unexpected error:", error);
+  const text = error instanceof Error ? error.message : "";
+  if (/NEXT_PUBLIC_SUPABASE|not configured/i.test(text)) return "ההתחברות אינה זמינה כרגע. נסו שוב מאוחר יותר.";
+  return "אין חיבור לשרת. בדקו את החיבור לאינטרנט ונסו שוב.";
+}
