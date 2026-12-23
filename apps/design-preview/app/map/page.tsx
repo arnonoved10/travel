@@ -6,6 +6,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSafeBack } from "../use-safe-back";
+import { useToast } from "../use-toast";
+import { ToastBar } from "../toast-bar";
 import { useSubmitLock } from "../use-submit-lock";
 import { LEGACY_COLOR as COLOR, LegacyBottomNav as BottomNav, LEGACY_NAV_HEIGHT as NAV_HEIGHT } from "../route/legacy-shared";
 import {
@@ -254,18 +256,30 @@ export default function MapPreviewScreen() {
   const saveVersionDialogRef = useDialog(() => setSavingVersion(false), savingVersion);
   const [versionLabel, setVersionLabel] = useState("");
   const fmtTemp = useTemperatureFormatter();
+  const { toast: locationToast, showToast: showLocationToast } = useToast();
   const [weather, setWeather] = useState<{ status: "idle" | "loading" | "success" | "error"; data: Awaited<ReturnType<typeof fetchWeather>> }>({ status: "idle", data: null });
 
   const [scopedTripId] = useState(() => currentScopeTripId());
 
   function requestUserLocation(fitAfter: boolean) {
-    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      if (fitAfter) showLocationToast("הדפדפן הזה אינו תומך באיתור מיקום");
+      return;
+    }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setUserLocation({ lat: pos.coords.latitude, lon: pos.coords.longitude });
         if (fitAfter) setFitSignal((v) => v + 1);
       },
-      () => {},
+      (err) => {
+        // רק כשהמשתמש לחץ בעצמו על "המיקום שלי" — לא בבדיקה השקטה בטעינת המסך.
+        if (!fitAfter) return;
+        showLocationToast(
+          err.code === err.PERMISSION_DENIED
+            ? "ההרשאה לאיתור מיקום נדחתה. כדי לראות את המיקום שלך במפה, יש לאפשר גישה למיקום בהגדרות הדפדפן ולנסות שוב."
+            : "לא הצלחנו לאתר את המיקום שלך כרגע. נסו שוב בעוד רגע.",
+        );
+      },
       { timeout: 10000 },
     );
   }
@@ -1285,6 +1299,7 @@ export default function MapPreviewScreen() {
         <div aria-hidden style={{ height: "80px", flexShrink: 0 }} />
       </div>
 
+      <ToastBar toast={locationToast} />
       <BottomNav active="map" />
 
       {editingStop ? (

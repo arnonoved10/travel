@@ -8,6 +8,7 @@ import { LegacyBottomNav } from "../route/legacy-shared";
 import { signOutCurrentUser } from "../auth-session";
 import { ProfileSection } from "../more/sections";
 import { ToastBar } from "../toast-bar";
+import { useSafeBack } from "../use-safe-back";
 
 const SETTINGS_LINKS = [
   { label: "הגדרות מטבע ותצוגה", href: "/more" },
@@ -23,6 +24,7 @@ const SETTINGS_LINKS = [
 export default function ProfileScreen() {
   const router = useRouter();
   const { toast, showToast } = useToast();
+  const goBack = useSafeBack();
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   // התנתקות אמיתית מול Supabase. ה-proxy יזהה שאין יותר session ויחסום
@@ -45,7 +47,7 @@ export default function ProfileScreen() {
   }
   return (
     <ScreenShell>
-      <ProfileSection onBack={() => router.push("/")} showToast={showToast} />
+      <ProfileSection onBack={goBack} showToast={showToast} />
 
       <div style={{ display: "flex", flexDirection: "column", gap: SPACE.sm }}>
         {SETTINGS_LINKS.map((link) => (

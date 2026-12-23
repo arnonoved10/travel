@@ -44,3 +44,25 @@ test("שותף בשם שכבר קיים נחסם", async ({ page }) => {
   const second = await addCompanion("  בדיקת כפילות ");
   await expect(second.getByRole("alert")).toContainText("כבר יש שותף בשם הזה");
 });
+
+/** "המיקום שלי" במפה כשההרשאה חסומה — מוצגת הודעה ברורה במקום שקט. */
+test("המיקום שלי במפה בלי הרשאה מציג הודעה", async ({ page, browserName }) => {
+  test.skip(browserName === "firefox", "בפיירפוקס האוטומטי חלון ההרשאה נשאר פתוח ואינו מדווח");
+  await seedTrip(page);
+  await page.goto("/map");
+  await waitForHydration(page, "button");
+  await page.getByRole("button", { name: "המיקום שלי" }).click();
+  await expect(page.getByText("ההרשאה לאיתור מיקום נדחתה", { exact: false })).toBeVisible({ timeout: 15000 });
+});
+
+/** "חזרה" מהפרופיל חוזר למסך הקודם ("עוד"), לא לדף הבית. */
+test("חזרה מהפרופיל חוזרת לעוד", async ({ page }) => {
+  await seedTrip(page);
+  await page.goto("/more");
+  await waitForHydration(page, "a");
+  await page.getByRole("link", { name: /פרופיל/ }).first().click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await waitForHydration(page);
+  await page.getByRole("button", { name: "חזרה" }).click();
+  await expect(page).toHaveURL(/\/more$/);
+});

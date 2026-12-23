@@ -113,6 +113,7 @@ export default function NearbyScreen() {
       return;
     }
     setStatus({ kind: "locating" });
+    setElapsed(0);
     navigator.geolocation.getCurrentPosition(
       (pos) => void fetchPlaces({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
       (err) => setStatus({ kind: err.code === err.PERMISSION_DENIED ? "denied" : "position-error" }),
@@ -186,6 +187,13 @@ export default function NearbyScreen() {
           <div style={{ height: "4px", borderRadius: "999px", background: COLOR.cardElevated, marginTop: SPACE.md, overflow: "hidden" }}>
             <div style={{ height: "100%", width: `${Math.min(95, (elapsed / 15) * 100)}%`, background: COLOR.primary, transition: "width 1s linear" }} />
           </div>
+          {/* אם חלון ההרשאה נסגר בלי בחירה, חלק מהדפדפנים לא מדווחים כלום — לא משאירים את המשתמש תקוע. */}
+          {status.kind === "locating" && elapsed >= 20 ? (
+            <div style={{ ...muted, marginTop: SPACE.md }}>
+              זה לוקח יותר מהרגיל. אם הדפדפן ביקש הרשאת מיקום, יש לאשר אותה.
+              <SecondaryButton onClick={locate} style={{ marginTop: SPACE.sm }}>ניסיון חוזר</SecondaryButton>
+            </div>
+          ) : null}
         </Card>
       ) : null}
 
