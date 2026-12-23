@@ -59,3 +59,15 @@ describe("קובץ ההגדרה של מסד הנתונים", () => {
     expect(sql).toMatch(/dp_user_kv_quota:' \|\| new\.user_id/);
   });
 });
+
+describe("ניקוי יומי במסד הנתונים", () => {
+  const sql = readFileSync(new URL("../supabase-setup.sql", import.meta.url), "utf8");
+  it("מוחק קישורי שיתוף שבוטלו או שפג תוקפם", () => {
+    expect(sql).toMatch(/function public\.dp_daily_cleanup\(\)[\s\S]*delete from public\.dp_shared_trips where revoked or expires_at <= now\(\)/);
+  });
+  it("לא ניתן להפעלה ממשתמשים — רק מהמשימה המתוזמנת", () => {
+    expect(sql).toContain("revoke all on function public.dp_daily_cleanup() from public, anon, authenticated;");
+    expect(sql).not.toMatch(/grant execute on function public\.dp_daily_cleanup/);
+    expect(sql).toContain("cron.schedule('dp-daily-cleanup'");
+  });
+});

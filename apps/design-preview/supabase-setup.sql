@@ -704,3 +704,36 @@ $$;
 
 revoke all on function public.dp_ai_quota_take(integer, integer) from public, anon;
 grant execute on function public.dp_ai_quota_take(integer, integer) to authenticated;
+
+-- ============================== ניקוי יומי ==============================
+-- קישורי שיתוף שבוטלו או שפג תוקפם כבר לא נגישים לאף אחד, אבל תמונת-המצב
+-- שלהם נשארת בשרת עד שהבעלים יוצר קישור חדש (dp_shared_trips_quota). כאן
+-- הם נמחקים פעם ביום לכל המשתמשים, וגם רישומי מכסת הזיהוי החכם בני יותר
+-- מ-30 יום. הפונקציה לא נגישה ללקוחות — רק למשימה המתוזמנת (pg_cron).
+create or replace function public.dp_daily_cleanup()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from public.dp_shared_trips where revoked or expires_at <= now();
+  delete from public.dp_ai_usage where day < (now() at time zone 'utc')::date - 30;
+end;
+$$;
+
+revoke all on function public.dp_daily_cleanup() from public, anon, authenticated;
+
+-- תזמון: רק אם ההרחבה pg_cron זמינה (ב-Supabase היא זמינה גם בחינמי).
+-- אידמפוטנטי — משימה קיימת באותו שם מוחלפת.
+do $cron$
+begin
+  if exists (select 1 from pg_catalog.pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron;
+    perform cron.unschedule(jobid) from cron.job where jobname = 'dp-daily-cleanup';
+    perform cron.schedule('dp-daily-cleanup', '17 3 * * *', 'select public.dp_daily_cleanup()');
+  else
+    raise notice 'pg_cron אינו זמין — הניקוי היומי לא תוזמן (הקישורים עדיין נמחקים ביצירת קישור חדש).';
+  end if;
+end
+$cron$;
